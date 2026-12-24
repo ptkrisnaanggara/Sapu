@@ -7,46 +7,46 @@
 <meta name="description" content="Sapu membersihkan cache, duplikat, dan sisa aplikasi di Mac. Ditulis dengan Rust, sumber terbuka, berbahasa Indonesia.">
 <meta property="og:title" content="Sapu: pembersih Mac sumber terbuka">
 <meta property="og:description" content="Lihat apa yang memenuhi Mac Anda, lalu putuskan sendiri apa yang dibuang.">
-<meta property="og:image" content="https://ptkrisnaanggara.github.io/Sapu/img/peta.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%2312312b'/%3E%3Cpath d='M16.5 6h3v11h-3zM14 18h8l5 12H9z' fill='%23fff'/%3E%3C/svg%3E">
+<meta property="og:image" content="https://ptkrisnaanggara.github.io/Sapu/img/perawatan.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%23702c96'/%3E%3Cpath d='M16.5 6h3v11h-3zM14 18h8l5 12H9z' fill='%23fff'/%3E%3C/svg%3E">
 <style>
-:root { --pine:#12312b; --pine-2:#244e44; --leaf:#187a54; --page:#f3f6f4; --card:#fff; --line:#dae2dd; --ink:#182420; --muted:#54655e; }
+:root { --pine:#1e144e; --pine-2:#43307f; --leaf:#6a35b8; --page:#f6f4fb; --card:#fff; --line:#e0dbec; --ink:#1f1833; --muted:#5f5875; }
 * { box-sizing:border-box; margin:0 }
 html { scroll-behavior:smooth }
 body { font:17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, Roboto, sans-serif; color:var(--ink); background:var(--page) }
 .wrap { width:min(1080px, 100% - 40px); margin-inline:auto }
 a { color:var(--leaf) }
-:focus-visible { outline:3px solid #7fc9a8; outline-offset:3px; border-radius:6px }
+:focus-visible { outline:3px solid #b48cf0; outline-offset:3px; border-radius:6px }
 img { display:block; width:100%; height:auto }
 h1, h2 { line-height:1.1; letter-spacing:-.025em; text-wrap:balance }
 h2 { font-size:clamp(1.7rem, 3.4vw, 2.4rem); margin-bottom:14px }
 section { padding:84px 0 0 }
 .intro { max-width:60ch; color:var(--muted); margin-bottom:32px }
 
-header { background:var(--pine); color:#fff; padding-bottom:clamp(120px, 24vw, 290px) }
+header { background:radial-gradient(60% 70% at 62% 30%, #8a3fa8 0, transparent 100%), linear-gradient(155deg, #702c96, #1e144e 78%); color:#fff; padding-bottom:clamp(120px, 24vw, 290px) }
 nav { display:flex; justify-content:space-between; align-items:center; padding:22px 0 }
 nav b { font-size:1.35rem; letter-spacing:-.02em }
-nav a { color:#cdded7; text-decoration:none; margin-left:22px }
+nav a { color:#e2d8f2; text-decoration:none; margin-left:22px }
 nav a:hover { color:#fff; text-decoration:underline }
 h1 { font-size:clamp(2.4rem, 6.6vw, 4.6rem); max-width:15ch; margin:clamp(36px, 6vw, 72px) 0 20px }
-.lead { max-width:52ch; color:#cdded7; font-size:1.15rem }
+.lead { max-width:52ch; color:#e2d8f2; font-size:1.15rem }
 .actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:30px }
 .btn { padding:12px 22px; border-radius:9px; text-decoration:none; font-weight:600; background:#fff; color:var(--pine) }
-.btn:hover { background:#dcebe4 }
-.btn.quiet { background:transparent; color:#fff; box-shadow:inset 0 0 0 1px #5d8478 }
+.btn:hover { background:#ece4fb }
+.btn.quiet { background:transparent; color:#fff; box-shadow:inset 0 0 0 1px #a58ccb }
 .btn.quiet:hover { background:var(--pine-2) }
 .hero-shot { margin-top:calc(-1 * clamp(90px, 21vw, 255px)) }
 figure { border-radius:12px; overflow:hidden; border:1px solid var(--line); background:var(--card) }
-.hero-shot figure { box-shadow:0 24px 60px -24px rgba(18,49,43,.55) }
+.hero-shot figure { box-shadow:0 24px 60px -24px rgba(30,20,78,.6) }
 .caption { color:var(--muted); font-size:.9rem; margin-top:12px }
 
 .map { display:grid; gap:4px; grid-template-columns:repeat(12, 1fr); grid-auto-rows:minmax(150px, auto) }
 .map > div { color:#fff; border-radius:8px; padding:18px 20px }
 .map h3 { font-size:1.12rem; line-height:1.25; margin-bottom:6px }
-.map p { font-size:.95rem; line-height:1.5; color:#e6f1ec }
-.a { grid-column:span 5; grid-row:span 2; background:#18684c } .b { grid-column:span 7; background:#1c6d50 }
-.c { grid-column:span 4; background:#226f55 } .d { grid-column:span 3; background:#2a7259 }
-.e { grid-column:span 4; background:#2c745c } .f { grid-column:span 5; background:#2f765f } .g { grid-column:span 3; background:#327862 }
+.map p { font-size:.95rem; line-height:1.5; color:#f3eefc }
+.a { grid-column:span 5; grid-row:span 2; background:#10805c } .b { grid-column:span 7; background:#0a7a8e }
+.c { grid-column:span 4; background:#2c66de } .d { grid-column:span 3; background:#7a4ee2 }
+.e { grid-column:span 4; background:#cc2e58 } .f { grid-column:span 5; background:#ba5014 } .g { grid-column:span 3; background:#46649a }
 .a h3 { font-size:1.5rem }
 
 .pair { display:grid; grid-template-columns:1fr 1fr; gap:28px 32px }
@@ -57,8 +57,8 @@ figure { border-radius:12px; overflow:hidden; border:1px solid var(--line); back
 .rules li { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 7fr); gap:8px 32px; padding:18px 0; border-bottom:1px solid var(--line) }
 .rules span { color:var(--muted) }
 
-pre { background:var(--pine); color:#e6f1ec; border-radius:10px; padding:20px 22px; overflow-x:auto; font:14.5px/1.75 ui-monospace, "SF Mono", Menlo, monospace; margin:0 0 22px }
-pre i { color:#8fb5a6; font-style:normal }
+pre { background:var(--pine); color:#f3eefc; border-radius:10px; padding:20px 22px; overflow-x:auto; font:14.5px/1.75 ui-monospace, "SF Mono", Menlo, monospace; margin:0 0 22px }
+pre i { color:#b3a4d6; font-style:normal }
 .note { max-width:68ch; color:var(--muted) }
 .note + .note { margin-top:12px }
 footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px; color:var(--muted); font-size:.93rem }
@@ -85,8 +85,8 @@ footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px;
 
 <main>
   <div class="wrap hero-shot">
-    <figure><img src="img/peta.png" width="1600" height="1057" alt="Halaman Peta Disk di Sapu: kotak hijau menggambarkan ukuran tiap folder, dengan daftar yang bisa dicentang di sebelahnya"></figure>
-    <p class="caption">Peta Disk. Semua gambar di halaman ini memakai data contoh.</p>
+    <figure><img src="img/perawatan.jpg" width="1600" height="1087" alt="Hasil Perawatan Cerdas di Sapu: ukuran sampah sistem, sampah AI, sisa aplikasi, dan duplikat, dengan tombol Bersihkan di bawah"></figure>
+    <p class="caption">Hasil Perawatan Cerdas. Semua gambar di halaman ini memakai data contoh.</p>
   </div>
 
   <section id="fitur"><div class="wrap">
@@ -104,13 +104,13 @@ footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px;
   </div></section>
 
   <section><div class="wrap pair">
-    <div><figure><img loading="lazy" src="img/perawatan.png" width="1600" height="1057" alt="Perawatan Cerdas menampilkan ukuran sampah sistem, sampah AI, sisa aplikasi, dan duplikat"></figure>
-      <p><strong>Perawatan Cerdas.</strong> Hanya cache dan log yang dipilih otomatis. Sisanya menunggu keputusan Anda.</p></div>
-    <div><figure><img loading="lazy" src="img/duplikat.png" width="1600" height="1057" alt="Tiga salinan berkas laporan.pdf yang identik beserta foldernya"></figure>
+    <div><figure><img loading="lazy" src="img/peta.jpg" width="1600" height="1087" alt="Peta Disk: luas kotak menggambarkan ukuran tiap folder, dengan daftar yang bisa dicentang di sebelahnya"></figure>
+      <p><strong>Peta Disk.</strong> Lihat folder yang paling memakan ruang, lalu masuk ke dalamnya.</p></div>
+    <div><figure><img loading="lazy" src="img/duplikat.jpg" width="1600" height="1087" alt="Tiga salinan berkas laporan.pdf yang identik beserta foldernya"></figure>
       <p><strong>Duplikat.</strong> Isi berkas dibandingkan, bukan namanya. Minimal satu salinan selalu disisakan.</p></div>
-    <div><figure><img loading="lazy" src="img/aplikasi.png" width="1600" height="1057" alt="Daftar aplikasi terpasang beserta ukuran dan tombol hapus"></figure>
+    <div><figure><img loading="lazy" src="img/aplikasi.jpg" width="1600" height="1087" alt="Daftar aplikasi terpasang beserta ukuran dan tombol hapus"></figure>
       <p><strong>Aplikasi.</strong> Lihat rencana penghapusan sebelum ada yang berubah.</p></div>
-    <div><figure><img loading="lazy" src="img/perlindungan.png" width="1600" height="1057" alt="Item mencurigakan yang mengunduh lalu menjalankan skrip"></figure>
+    <div><figure><img loading="lazy" src="img/perlindungan.jpg" width="1600" height="1087" alt="Item mencurigakan yang mengunduh lalu menjalankan skrip"></figure>
       <p><strong>Perlindungan.</strong> Setiap temuan disertai alasannya, supaya bisa Anda nilai sendiri.</p></div>
   </div></section>
 

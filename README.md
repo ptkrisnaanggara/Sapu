@@ -5,13 +5,13 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 
 **[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)**
 
-![Peta Disk: ukuran tiap folder dan daftar yang bisa dicentang](docs/img/peta.png)
+![Hasil Perawatan Cerdas](docs/img/perawatan.jpg)
 
-| Perawatan Cerdas | Duplikat |
+| Peta Disk | Duplikat |
 |---|---|
-| ![Perawatan Cerdas](docs/img/perawatan.png) | ![Duplikat](docs/img/duplikat.png) |
+| ![Peta Disk](docs/img/peta.jpg) | ![Duplikat](docs/img/duplikat.jpg) |
 | **Aplikasi** | **Perlindungan** |
-| ![Aplikasi](docs/img/aplikasi.png) | ![Perlindungan](docs/img/perlindungan.png) |
+| ![Aplikasi](docs/img/aplikasi.jpg) | ![Perlindungan](docs/img/perlindungan.jpg) |
 
 Gambar memakai data contoh.
 
@@ -98,4 +98,4 @@ Uji: `cargo test`
 
 ## Lisensi
 
-[MIT](LICENSE)
+[MIT](LICENSE). Font [Inter](https://rsms.me/inter/) disertakan dengan lisensi SIL OFL 1.1 (`crates/app/assets/Inter-LICENSE.txt`).

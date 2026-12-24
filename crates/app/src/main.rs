@@ -1,5 +1,6 @@
 mod cli;
 mod gui;
+mod look;
 mod tray;
 mod treemap;
 

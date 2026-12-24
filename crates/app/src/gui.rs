@@ -1,6 +1,7 @@
 use crate::cli::Module;
+use crate::look::{self, BAD, Bold, GOOD, PANEL, View, WARN, card, glass, header, hero, meter, muted, primary, row, tabs};
 use crate::{tray, treemap};
-use eframe::egui::{self, Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
+use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
 use sapu_core::access::Access;
 use sapu_core::apps::{App as Installed, Update};
 use sapu_core::cloud::Account;
@@ -16,21 +17,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-const PINE: Color32 = Color32::from_rgb(18, 49, 43);
-const PINE_LIGHT: Color32 = Color32::from_rgb(36, 78, 68);
-const ON_PINE: Color32 = Color32::from_rgb(205, 222, 215);
-const LEAF: Color32 = Color32::from_rgb(24, 122, 84);
-const PAGE: Color32 = Color32::from_rgb(243, 246, 244);
-const LINE: Color32 = Color32::from_rgb(218, 226, 221);
-const INK: Color32 = Color32::from_rgb(24, 36, 32);
-const MUTED: Color32 = Color32::from_rgb(92, 108, 101);
-const AMBER: Color32 = Color32::from_rgb(160, 92, 8);
-const RED: Color32 = Color32::from_rgb(178, 44, 38);
 /// Rows drawn per group; more would make long lists sluggish.
 const ROWS: usize = 200;
-
-#[derive(Clone, Copy, PartialEq)]
-enum View { Care, Cleanup, Protection, Performance, Apps, Clutter, Lens, Cloud, Status }
 
 const NAV: &[(View, &str)] = &[
     (View::Care, "Perawatan Cerdas"),
@@ -62,6 +50,29 @@ enum AppsTab { Uninstall, Updates, Leftovers }
 /// What a pending removal applies to.
 #[derive(Clone, PartialEq)]
 enum Target { Modules(Vec<Module>), Plan, Lens }
+
+/// What the round button does.
+#[derive(Clone)]
+enum Act { Scan(Vec<Module>), Care, Confirm(Target), Cancel, Apps, Updates, Home, Cloud, Permissions }
+
+struct Cta { label: &'static str, sub: String, act: Act, enabled: bool }
+
+fn about(m: Module) -> (&'static str, &'static str) {
+    match m {
+        Module::Junk => ("Sampah sistem", "Cache, log, unduhan rusak, dan sisa Xcode yang memakan ruang tanpa Anda sadari."),
+        Module::Ai => ("Sampah AI", "Cache alat AI dan model lokal berukuran besar yang mungkin tidak dipakai lagi."),
+        Module::Mail => ("Lampiran email", "Salinan lampiran yang tersimpan setelah dibuka di Mail. Pesannya tetap utuh."),
+        Module::System => ("Cache sistem", "Cache dan log bersama di /Library. Perlu kata sandi admin untuk menghapusnya."),
+        Module::Trash => ("Tempat sampah", "Lihat isinya sebelum dikosongkan untuk selamanya."),
+        Module::Threats => ("Item mencurigakan", "Cari program yang diam-diam berjalan otomatis dengan pola mirip malware. Bukan pengganti antivirus."),
+        Module::Privacy => ("Jejak privasi", "Riwayat, cookie, dan daftar berkas terbaru yang ditinggalkan saat Anda menjelajah."),
+        Module::Leftovers => ("Sisa aplikasi", "Berkas milik aplikasi yang sudah lama dihapus."),
+        Module::Large => ("Berkas besar & lama", "Berkas yang menyita tempat atau sudah setahun tidak disentuh."),
+        Module::Duplicates => ("Duplikat", "Berkas dengan isi yang sama persis. Minimal satu salinan selalu disisakan."),
+        Module::Similar => ("Gambar mirip", "Foto yang hampir sama, termasuk HEIC, dengan kualitas terbaik di urutan pertama."),
+        Module::Downloads => ("Unduhan", "Installer, arsip, dan unduhan lama yang terlupakan."),
+    }
+}
 
 enum Msg {
     Groups(Module, Vec<Group>),
@@ -116,105 +127,18 @@ struct Sapu {
     confirm: Option<Target>,
     notice: Option<Result<String, String>>,
     failures: Vec<(PathBuf, String)>,
+    /// Set by the page being drawn, consumed right after.
+    cta: Option<Cta>,
 }
 
 pub fn run(env: Env) -> eframe::Result {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_title("Sapu").with_inner_size([1060.0, 700.0]).with_min_inner_size([820.0, 520.0]),
+        viewport: egui::ViewportBuilder::default().with_title("Sapu").with_inner_size([1060.0, 720.0]).with_min_inner_size([860.0, 600.0])
+            // On macOS the gradient runs under the title bar.
+            .with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false),
         ..Default::default()
     };
     eframe::run_native("Sapu", options, Box::new(|cc| Ok(Box::new(Sapu::new(env, cc.egui_ctx.clone())))))
-}
-
-fn theme(ctx: &egui::Context) {
-    ctx.set_theme(egui::Theme::Light);
-    ctx.all_styles_mut(|s| {
-        use egui::TextStyle::*;
-        s.text_styles = [(Small, 12.0), (Body, 14.5), (Button, 14.5), (Heading, 25.0), (Monospace, 13.0)]
-            .map(|(t, size)| (t, FontId::proportional(size))).into();
-        s.spacing.item_spacing = vec2(8.0, 7.0);
-        s.spacing.button_padding = vec2(13.0, 6.0);
-        s.spacing.interact_size.y = 26.0;
-        s.spacing.icon_width = 18.0;
-        s.spacing.window_margin = Margin::same(18);
-        let v = &mut s.visuals;
-        v.panel_fill = PAGE;
-        v.window_fill = Color32::WHITE;
-        v.extreme_bg_color = Color32::WHITE;
-        v.override_text_color = Some(INK);
-        v.selection.bg_fill = LEAF;
-        v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-        v.hyperlink_color = LEAF;
-        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
-            w.corner_radius = CornerRadius::same(7);
-        }
-        v.widgets.inactive.weak_bg_fill = Color32::from_rgb(228, 235, 231);
-        v.widgets.inactive.bg_fill = Color32::from_rgb(214, 224, 218);
-        v.widgets.inactive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(176, 192, 184));
-        v.disabled_alpha = 0.75;
-        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(214, 225, 219);
-        v.widgets.hovered.bg_stroke = Stroke::new(1.0, LEAF);
-    });
-}
-
-fn muted(s: impl Into<String>) -> RichText {
-    RichText::new(s).color(MUTED).size(13.0)
-}
-
-fn primary(ui: &mut Ui, enabled: bool, text: &str) -> bool {
-    let fill = if enabled { LEAF } else { Color32::from_rgb(112, 136, 125) };
-    ui.add_enabled(enabled, egui::Button::new(RichText::new(text).color(Color32::WHITE).strong()).fill(fill)).clicked()
-}
-
-fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, LINE)).corner_radius(9).inner_margin(Margin::symmetric(14, 11)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        add(ui);
-    });
-}
-
-/// A row with flexible content on the left and fixed content on the right.
-fn row(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            right(ui);
-            ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(false), |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                left(ui);
-            });
-        });
-    });
-}
-
-fn header(ui: &mut Ui, title: &str, detail: &str) {
-    ui.heading(RichText::new(title).strong());
-    ui.label(muted(detail));
-    ui.add_space(8.0);
-}
-
-fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, all: &[(T, &str)]) {
-    ui.horizontal(|ui| {
-        for (t, name) in all {
-            let on = *current == *t;
-            let text = RichText::new(*name).color(if on { Color32::WHITE } else { INK });
-            if ui.add(egui::Button::new(text).fill(if on { PINE_LIGHT } else { Color32::from_rgb(228, 235, 231) })).clicked() {
-                *current = *t;
-            }
-        }
-    });
-    ui.add_space(6.0);
-}
-
-fn meter(ui: &mut Ui, title: &str, value: String, detail: String, fraction: f32) {
-    card(ui, |ui| {
-        row(ui, |ui| { ui.label(title); }, |ui| { ui.label(RichText::new(value).strong()); });
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
-        ui.painter().rect_filled(r, 3.5, LINE);
-        let mut f = r;
-        f.set_width(r.width() * fraction.clamp(0.0, 1.0));
-        ui.painter().rect_filled(f, 3.5, if fraction > 0.9 { RED } else { LEAF });
-        ui.label(muted(detail));
-    });
 }
 
 /// Checkbox lists shared by every module that finds files.
@@ -234,16 +158,16 @@ fn group_list(ui: &mut Ui, env: &Env, groups: &mut [Group]) {
                         g.items.iter_mut().for_each(|i| i.selected = all);
                     }
                 }
-                ui.label(RichText::new(&g.title).strong());
+                ui.label(RichText::new(&g.title).bold());
                 if g.safety == Safety::Review {
-                    ui.label(RichText::new("perlu ditinjau").color(AMBER).size(12.0));
+                    ui.label(RichText::new("perlu ditinjau").color(WARN).size(12.0));
                 }
             }, |ui| {
                 if ui.button(if open { "Tutup" } else { "Lihat" }).clicked() {
                     open = !open;
                     ui.data_mut(|d| d.insert_temp(id, open));
                 }
-                ui.label(RichText::new(human(total)).strong());
+                ui.label(RichText::new(human(total)).bold());
                 ui.label(muted(format!("{n} item")));
             });
             if !g.detail.is_empty() {
@@ -273,7 +197,7 @@ fn group_list(ui: &mut Ui, env: &Env, groups: &mut [Group]) {
                 });
             }
             if n > ROWS {
-                ui.label(RichText::new(format!("… dan {} item lain yang lebih kecil, mengikuti pilihan grup", n - ROWS)).color(AMBER));
+                ui.label(RichText::new(format!("… dan {} item lain yang lebih kecil, mengikuti pilihan grup", n - ROWS)).color(WARN));
             }
         });
     }
@@ -287,7 +211,7 @@ fn reveal(path: &std::path::Path) {
 
 impl Sapu {
     fn new(env: Env, ctx: egui::Context) -> Sapu {
-        theme(&ctx);
+        look::theme(&ctx);
         let (tx, rx) = channel();
         let (stat_tx, stats) = channel();
         let c = ctx.clone();
@@ -309,7 +233,7 @@ impl Sapu {
             env, ctx, tx, rx, stats, stat: None, cpu_history: vec![], view: View::Care,
             cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall,
             job: None, found: HashMap::new(), apps: None, filter: String::new(), plan: None, updates: None,
-            lens: None, lens_path: vec![], cloud: None, agents: None, permissions: None, confirm: None, notice: None, failures: vec![],
+            lens: None, lens_path: vec![], cloud: None, agents: None, permissions: None, confirm: None, notice: None, failures: vec![], cta: None,
         }
     }
 
@@ -471,40 +395,31 @@ impl Sapu {
     }
 
     fn sidebar(&mut self, ui: &mut Ui) {
-        ui.add_space(8.0);
-        ui.label(RichText::new("Sapu").size(24.0).strong().color(Color32::WHITE));
+        // Room for the window buttons that macOS draws over the content.
+        ui.add_space(if cfg!(target_os = "macos") { 30.0 } else { 8.0 });
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            ui.label(RichText::new("Sapu").size(21.0).bold());
+        });
         ui.add_space(12.0);
+        ui.spacing_mut().item_spacing.y = 3.0;
         for (v, name) in NAV {
-            let on = self.view == *v;
-            let b = egui::Button::new(RichText::new(*name).color(if on { Color32::WHITE } else { ON_PINE }))
-                .fill(if on { PINE_LIGHT } else { Color32::TRANSPARENT }).stroke(Stroke::NONE)
-                .right_text("").min_size(vec2(ui.available_width(), 32.0));
-            if ui.add(b).clicked() {
+            if look::nav_item(ui, *v, name, self.view == *v) {
                 self.view = *v;
             }
         }
         if let Some(s) = &self.stat {
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                ui.label(RichText::new(format!("{} tersisa", human(s.disk_free))).size(13.0).color(ON_PINE));
-                ui.label(RichText::new(format!("CPU {:.0}%   RAM {:.0}%", s.cpu, s.mem_used as f32 / s.mem_total.max(1) as f32 * 100.0)).size(13.0).color(ON_PINE));
+                ui.label(muted(format!("{} tersisa", human(s.disk_free))));
+                ui.label(muted(format!("CPU {:.0}%   RAM {:.0}%", s.cpu, s.mem_used as f32 / s.mem_total.max(1) as f32 * 100.0)));
             });
         }
     }
 
-    fn status_bar(&mut self, ui: &mut Ui) {
-        if let Some(p) = self.job.clone() {
-            card(ui, |ui| row(ui, |ui| {
-                ui.spinner();
-                ui.label(p.stage());
-                ui.label(muted(format!("{} berkas", p.files())));
-            }, |ui| {
-                if p.cancelled() { ui.label(muted("Menghentikan…")); } else if ui.button("Batalkan").clicked() { p.cancel(); }
-            }));
-            ui.ctx().request_repaint_after(Duration::from_millis(150));
-        }
+    fn notice_bar(&mut self, ui: &mut Ui) {
         let mut dismiss = false;
         if let Some(n) = &self.notice {
-            let (text, color) = match n { Ok(t) => (t, LEAF), Err(t) => (t, RED) };
+            let (text, color) = match n { Ok(t) => (t, GOOD), Err(t) => (t, BAD) };
             card(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     dismiss = ui.button("Tutup").clicked();
@@ -520,11 +435,51 @@ impl Sapu {
                     });
                 }
             });
+            ui.add_space(6.0);
         }
         if dismiss {
             self.notice = None;
             self.failures.clear();
         }
+    }
+
+    fn offer(&mut self, label: &'static str, sub: String, act: Act, enabled: bool) {
+        // A size of nothing is noise on a button that cannot be pressed yet.
+        self.cta = Some(Cta { label, sub: if enabled { sub } else { String::new() }, act, enabled });
+    }
+
+    fn act(&mut self, a: Act) {
+        match a {
+            Act::Scan(m) => self.scan(m),
+            Act::Care => {
+                self.found.clear();
+                self.scan(CARE.iter().map(|c| c.0).collect());
+            }
+            Act::Confirm(Target::Plan) if self.env.is_real() && self.plan.as_ref().is_some_and(|p| monitor::is_app_running(&p.0)) => {
+                self.notice = Some(Err("Tutup aplikasinya terlebih dahulu.".into()));
+            }
+            Act::Confirm(t) => self.confirm = Some(t),
+            Act::Cancel => self.job.iter().for_each(|p| p.cancel()),
+            Act::Apps => self.load_apps(),
+            Act::Updates => self.start(|env, p, tx| { let _ = tx.send(Msg::Updates(apps::updates(&apps::list(env, p), p))); }),
+            Act::Home => self.scan_disk(self.env.home.clone()),
+            Act::Cloud => self.start(|env, p, tx| {
+                let v = cloud::scan(env, p);
+                if !p.cancelled() {
+                    let _ = tx.send(Msg::Cloud(v));
+                }
+            }),
+            Act::Permissions => self.start(|env, _, tx| { let _ = tx.send(Msg::Permissions(protection::permissions(env))); }),
+        }
+    }
+
+    fn scan_disk(&mut self, root: PathBuf) {
+        self.start(move |_, p, tx| {
+            let n = lens::scan(&root, p);
+            if !p.cancelled() {
+                let _ = tx.send(Msg::Lens(n));
+            }
+        });
     }
 
     /// Explains Full Disk Access while it is missing. macOS has no prompt an app could trigger.
@@ -533,7 +488,7 @@ impl Sapu {
             return;
         }
         card(ui, |ui| {
-            ui.label(RichText::new("Sapu belum bisa membaca semua folder").strong().color(AMBER));
+            ui.label(RichText::new("Sapu belum bisa membaca semua folder").bold().color(WARN));
             ui.label("Tanpa izin Full Disk Access, Tempat Sampah, Mail, Safari, dan izin aplikasi tampak kosong.");
             for step in ["1. Klik Buka pengaturan, lalu masukkan kata sandi Mac bila diminta.", "2. Nyalakan Sapu di daftar. Bila belum ada, klik + dan pilih Sapu.app.", "3. Keluar dari Sapu, lalu buka lagi."] {
                 ui.label(muted(step));
@@ -551,105 +506,117 @@ impl Sapu {
     }
 
     fn care(&mut self, ui: &mut Ui) {
-        header(ui, "Perawatan Cerdas", "Lima pemeriksaan sekaligus. Hanya cache dan log yang dipilih otomatis; sisanya Anda yang memutuskan.");
         self.access_card(ui);
-        let idle = self.job.is_none();
-        let safe: Vec<Module> = vec![Module::Junk, Module::Ai];
-        let bytes: u64 = self.targeted(&Target::Modules(safe.clone())).iter().map(Group::selected).sum();
-        let scanned = CARE.iter().any(|c| self.found.contains_key(&c.0));
-        ui.horizontal(|ui| {
-            if scanned && primary(ui, idle && bytes > 0, &format!("Bersihkan {}", human(bytes))) {
-                self.confirm = Some(Target::Modules(safe));
-            }
-            let again = if scanned { ui.add_enabled(idle, egui::Button::new("Pindai ulang")).clicked() } else { primary(ui, idle, "Mulai pemindaian") };
-            if again {
-                self.found.clear();
-                self.scan(CARE.iter().map(|c| c.0).collect());
-            }
-        });
-        ui.add_space(6.0);
-        for (m, title, view) in CARE {
-            let found = self.found.get(m).map(|g| (g.iter().map(Group::reclaimable).sum::<u64>(), g.iter().map(|g| g.items.len()).sum::<usize>()));
-            let mut open = false;
-            card(ui, |ui| row(ui, |ui| { ui.label(RichText::new(*title).strong()); }, |ui| match found {
-                None => { ui.label(muted("Belum dipindai")); }
-                Some((_, 0)) => { ui.label(RichText::new("Bersih").color(LEAF)); }
-                Some((size, n)) => {
-                    open = ui.button("Tinjau").clicked();
-                    ui.label(RichText::new(if *m == Module::Threats { format!("{n} temuan") } else { human(size) }).strong());
+        if !CARE.iter().any(|c| self.found.contains_key(&c.0)) {
+            hero(ui, View::Care, "Perawatan Cerdas", "Lima pemeriksaan sekaligus: sampah sistem, sampah AI, item mencurigakan, sisa aplikasi, dan duplikat.", None);
+            self.offer("Pindai", String::new(), Act::Care, true);
+            return;
+        }
+        header(ui, "Hasil pemeriksaan", "Hanya cache dan log yang dipilih otomatis. Sisanya Anda yang memutuskan.");
+        let safe = Target::Modules(vec![Module::Junk, Module::Ai]);
+        let bytes: u64 = self.targeted(&safe).iter().map(Group::selected).sum();
+        if bytes > 0 {
+            self.offer("Bersihkan", human(bytes), Act::Confirm(safe), true);
+        } else {
+            self.offer("Ulangi", String::new(), Act::Care, true);
+        }
+        let mut go = None;
+        for tiles in CARE.chunks(3) {
+            ui.columns(3, |cols| {
+                for (ui, (m, title, view)) in cols.iter_mut().zip(tiles) {
+                    let found = self.found.get(m).map(|g| (g.iter().map(Group::reclaimable).sum::<u64>(), g.iter().map(|g| g.items.len()).sum::<usize>()));
+                    card(ui, |ui| {
+                        ui.set_height(134.0);
+                        let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
+                        ui.painter().rect_filled(r, 10.0, view.skin().accent);
+                        look::icon(ui.painter(), *view, r.center(), 8.5, Color32::WHITE, 1.6);
+                        ui.label(*title);
+                        let (text, color) = match found {
+                            None => ("Dilewati".to_owned(), WARN),
+                            Some((_, 0)) => ("Bersih".to_owned(), GOOD),
+                            Some((_, n)) if *m == Module::Threats => (format!("{n} temuan"), WARN),
+                            Some((size, _)) => (human(size), Color32::WHITE),
+                        };
+                        ui.label(RichText::new(text).size(22.0).color(color).bold());
+                        // Columns stretch buttons; a horizontal layout keeps their natural width.
+                        ui.horizontal(|ui| {
+                            if found.is_some_and(|f| f.1 > 0) && ui.button("Tinjau").clicked() {
+                                go = Some((*m, *view));
+                            }
+                        });
+                    });
                 }
-            }));
-            if open {
-                self.view = *view;
-                match m {
-                    Module::Junk | Module::Ai => self.cleanup = *m,
-                    Module::Threats => self.protection = ProtectionTab::Threats,
-                    Module::Leftovers => self.apps_tab = AppsTab::Leftovers,
-                    _ => self.clutter = *m,
-                }
+            });
+        }
+        if let Some((m, view)) = go {
+            self.view = view;
+            match m {
+                Module::Junk | Module::Ai => self.cleanup = m,
+                Module::Threats => self.protection = ProtectionTab::Threats,
+                Module::Leftovers => self.apps_tab = AppsTab::Leftovers,
+                _ => self.clutter = m,
             }
         }
         if let Some(s) = &self.stat {
             for (_, w) in monitor::health(s) {
-                ui.label(RichText::new(w).color(AMBER));
+                ui.label(RichText::new(w).color(WARN));
             }
         }
     }
 
-    /// Scan button, results and removal button for one module.
+    /// Introduction, results and main button for one module.
     fn module(&mut self, ui: &mut Ui, m: Module) {
-        let idle = self.job.is_none();
-        let groups = self.found.get(&m);
-        let (n, bytes) = groups.map(|g| {
-            let sel = g.iter().flat_map(|g| &g.items).filter(|i| i.selected);
-            sel.fold((0, 0), |a, i| (a.0 + 1, a.1 + i.size))
-        }).unwrap_or_default();
-        let (scanned, empty) = (groups.is_some(), groups.is_some_and(Vec::is_empty));
-        ui.horizontal(|ui| {
-            if !scanned {
-                if primary(ui, idle, "Pindai") {
-                    self.scan(vec![m]);
-                }
-                return;
-            }
-            let verb = if [Module::Trash, Module::System].contains(&m) { "Hapus permanen" } else { "Buang" };
-            if !empty && primary(ui, idle && n > 0, &format!("{verb} {n} item ({})", human(bytes))) {
-                self.confirm = Some(Target::Modules(vec![m]));
-            }
-            if ui.add_enabled(idle, egui::Button::new("Pindai ulang")).clicked() {
-                self.scan(vec![m]);
-            }
-        });
-        ui.add_space(4.0);
         if self.access == Access::Missing && [Module::Mail, Module::Trash, Module::Privacy].contains(&m) {
             self.access_hidden = false;
             self.access_card(ui);
-        } else if empty {
-            ui.label(RichText::new("Tidak ada yang ditemukan.").color(LEAF));
         }
+        let (title, detail) = about(m);
+        let Some(groups) = self.found.get(&m) else {
+            hero(ui, self.view, title, detail, None);
+            self.offer("Pindai", String::new(), Act::Scan(vec![m]), true);
+            return;
+        };
+        if groups.is_empty() {
+            hero(ui, self.view, "Semuanya rapi", "Tidak ada yang ditemukan di sini.", None);
+            self.offer("Ulangi", String::new(), Act::Scan(vec![m]), true);
+            return;
+        }
+        let (n, bytes) = groups.iter().flat_map(|g| &g.items).filter(|i| i.selected).fold((0, 0), |a, i| (a.0 + 1, a.1 + i.size));
+        let total: u64 = groups.iter().map(Group::reclaimable).sum();
+        let mut again = false;
+        row(ui, |ui| {
+            let found = if m == Module::Threats { format!("{} item", groups.iter().map(|g| g.items.len()).sum::<usize>()) } else { human(total) };
+            ui.label(RichText::new(found).size(25.0).bold());
+            ui.label(muted(if n == 0 { "ditemukan. Centang yang ingin dibuang.".to_owned() } else { format!("ditemukan, {n} item dipilih") }));
+        }, |ui| again = ui.button("Pindai ulang").clicked());
+        ui.add_space(4.0);
+        let label = if [Module::Trash, Module::System].contains(&m) { "Hapus" } else { "Buang" };
+        self.offer(label, human(bytes), Act::Confirm(Target::Modules(vec![m])), n > 0);
         if let Some(g) = self.found.get_mut(&m) {
             ui.push_id(m, |ui| group_list(ui, &self.env, g));
+        }
+        if again {
+            self.scan(vec![m]);
         }
     }
 
     fn protection(&mut self, ui: &mut Ui) {
-        header(ui, "Perlindungan", "Pemeriksaan pola mencurigakan dan jejak privasi. Ini bukan pengganti antivirus.");
-        tabs(ui, &mut self.protection, &[(ProtectionTab::Threats, "Item mencurigakan"), (ProtectionTab::Privacy, "Jejak privasi"), (ProtectionTab::Permissions, "Izin aplikasi")]);
         match self.protection {
             ProtectionTab::Threats => self.module(ui, Module::Threats),
             ProtectionTab::Privacy => self.module(ui, Module::Privacy),
             ProtectionTab::Permissions => {
                 let idle = self.job.is_none();
-                if primary(ui, idle, "Muat daftar izin") {
-                    self.start(|env, _, tx| { let _ = tx.send(Msg::Permissions(protection::permissions(env))); });
+                if self.permissions.is_none() {
+                    hero(ui, View::Protection, "Izin aplikasi", "Lihat aplikasi mana yang boleh memakai kamera, mikrofon, dan folder Anda, lalu cabut yang tidak perlu.", None);
                 }
+                self.offer(if self.permissions.is_none() { "Lihat" } else { "Ulangi" }, String::new(), Act::Permissions, true);
                 let mut reset = None;
                 match &self.permissions {
-                    Some(Err(e)) => { ui.colored_label(RED, e); }
+                    Some(Err(e)) => { ui.colored_label(BAD, e); }
                     Some(Ok(v)) if v.is_empty() => { ui.label("Belum ada izin yang tercatat."); }
                     Some(Ok(v)) => for x in v {
                         card(ui, |ui| row(ui, |ui| {
-                            ui.label(RichText::new(protection::service_title(&x.service)).strong());
+                            ui.label(RichText::new(protection::service_title(&x.service)).bold());
                             ui.label(muted(&x.client));
                         }, |ui| {
                             if ui.add_enabled(idle, egui::Button::new("Cabut")).on_hover_text("Aplikasi harus meminta izin lagi").clicked() {
@@ -674,22 +641,25 @@ impl Sapu {
     fn performance(&mut self, ui: &mut Ui) {
         header(ui, "Performa", "Atur yang berjalan otomatis dan jalankan tugas perawatan bila ada gejala.");
         let idle = self.job.is_none();
-        ui.label(RichText::new("Berjalan otomatis").strong().size(17.0));
-        ui.horizontal(|ui| {
-            if ui.add_enabled(idle, egui::Button::new("Muat daftar")).clicked() {
-                self.load_agents();
-            }
+        if self.agents.is_none() && idle {
+            self.agents = Some(vec![]); // one attempt per visit, even if it fails
+            self.load_agents();
+        }
+        row(ui, |ui| { ui.label(RichText::new("Berjalan otomatis").size(17.0).bold()); }, |ui| {
             if ui.button("Buka pengaturan Login Items").clicked() && let Err(e) = performance::open_login_settings(&self.env) {
                 self.notice = Some(Err(e));
             }
         });
+        if self.agents.as_ref().is_some_and(Vec::is_empty) {
+            ui.label(muted("Tidak ada item pihak ketiga."));
+        }
         let mut toggle = None;
         for a in self.agents.iter().flatten() {
             card(ui, |ui| {
                 row(ui, |ui| {
-                    ui.label(RichText::new(&a.label).strong());
+                    ui.label(RichText::new(&a.label).bold());
                     if a.program_missing {
-                        ui.label(RichText::new("program hilang").color(AMBER).size(12.0));
+                        ui.label(RichText::new("program hilang").color(WARN).size(12.0));
                     }
                 }, |ui| {
                     if a.user_owned {
@@ -712,11 +682,11 @@ impl Sapu {
             });
         }
         ui.add_space(10.0);
-        ui.label(RichText::new("Tugas perawatan").strong().size(17.0));
+        ui.label(RichText::new("Tugas perawatan").bold().size(17.0));
         for t in TASKS {
             card(ui, |ui| {
                 let mut go = false;
-                row(ui, |ui| { ui.label(RichText::new(t.title).strong()); }, |ui| {
+                row(ui, |ui| { ui.label(RichText::new(t.title).bold()); }, |ui| {
                     go = ui.add_enabled(idle, egui::Button::new("Jalankan")).clicked();
                     if t.admin { ui.label(muted("perlu admin")); }
                 });
@@ -733,22 +703,20 @@ impl Sapu {
     }
 
     fn apps(&mut self, ui: &mut Ui) {
-        header(ui, "Aplikasi", "Hapus aplikasi sampai ke sisa berkasnya dan periksa versi terbaru.");
-        tabs(ui, &mut self.apps_tab, &[(AppsTab::Uninstall, "Hapus aplikasi"), (AppsTab::Updates, "Pembaruan"), (AppsTab::Leftovers, "Sisa aplikasi")]);
         let idle = self.job.is_none();
         match self.apps_tab {
             AppsTab::Leftovers => self.module(ui, Module::Leftovers),
             AppsTab::Updates => {
-                ui.label(muted("Menghubungi server masing-masing pembuat aplikasi. Hanya mencakup aplikasi dengan pembaruan Sparkle. Tanda tangan diperiksa sebelum dipasang, dan versi lama masuk Tempat Sampah."));
-                if primary(ui, idle, "Periksa pembaruan") {
-                    self.start(|env, p, tx| { let _ = tx.send(Msg::Updates(apps::updates(&apps::list(env, p), p))); });
+                if self.updates.is_none() {
+                    hero(ui, View::Apps, "Pembaruan aplikasi", "Bertanya ke server tiap pembuat aplikasi yang memakai Sparkle. Tanda tangan diperiksa sebelum dipasang, dan versi lama masuk Tempat Sampah.", None);
                 }
+                self.offer(if self.updates.is_none() { "Periksa" } else { "Ulangi" }, String::new(), Act::Updates, true);
                 let mut install = None;
                 match &self.updates {
-                    Some(u) if u.is_empty() => { ui.colored_label(LEAF, "Tidak ada pembaruan yang ditemukan."); }
+                    Some(u) if u.is_empty() => { hero(ui, View::Apps, "Tidak ada pembaruan", "Semua aplikasi yang bisa diperiksa sudah memakai versi terbaru.", None); }
                     Some(u) => for x in u {
                         card(ui, |ui| row(ui, |ui| {
-                            ui.label(RichText::new(&x.app.name).strong());
+                            ui.label(RichText::new(&x.app.name).bold());
                             ui.label(format!("{} → {}", x.app.version, x.latest));
                         }, |ui| {
                             match &x.blocked {
@@ -771,37 +739,31 @@ impl Sapu {
             }
             AppsTab::Uninstall => {
                 if let Some((app, groups)) = &mut self.plan {
-                    let (mut back, mut go) = (false, false);
+                    let mut back = false;
                     let bytes: u64 = groups.iter().map(Group::selected).sum();
-                    ui.horizontal(|ui| {
-                        back = ui.button("Kembali").clicked();
-                        go = primary(ui, idle && bytes > 0, &format!("Hapus {} ({})", app.name, human(bytes)));
-                    });
+                    row(ui, |ui| { ui.label(RichText::new(format!("Hapus {}", app.name)).size(25.0).bold()); }, |ui| back = ui.button("Kembali").clicked());
+                    ui.label(muted("Tinjau berkas yang ikut dibuang."));
                     group_list(ui, &self.env, groups);
-                    if go {
-                        if self.env.is_real() && monitor::is_running(&app.name) {
-                            self.notice = Some(Err(format!("Tutup {} terlebih dahulu.", app.name)));
-                        } else {
-                            self.confirm = Some(Target::Plan);
-                        }
-                    }
+                    self.offer("Hapus", human(bytes), Act::Confirm(Target::Plan), bytes > 0);
                     if back {
                         self.plan = None;
                     }
                     return;
                 }
-                ui.horizontal(|ui| {
-                    if primary(ui, idle, if self.apps.is_some() { "Muat ulang" } else { "Tampilkan aplikasi" }) {
-                        self.load_apps();
-                    }
-                    if self.apps.is_some() {
-                        ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Cari aplikasi").desired_width(200.0));
-                    }
-                });
+                let Some(total) = self.apps.as_ref().map(|a| a.iter().map(|a| a.size).sum::<u64>()) else {
+                    hero(ui, View::Apps, "Hapus aplikasi", "Buang aplikasi beserta cache, pengaturan, dan data yang biasanya tertinggal.", None);
+                    self.offer("Pindai", String::new(), Act::Apps, true);
+                    return;
+                };
+                self.offer("Ulangi", String::new(), Act::Apps, true);
+                row(ui, |ui| {
+                    ui.label(RichText::new(human(total)).size(25.0).bold());
+                    ui.label(muted(format!("dipakai {} aplikasi", self.apps.as_ref().map_or(0, Vec::len))));
+                }, |ui| { ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("Cari aplikasi").desired_width(200.0)); });
                 let (q, mut pick) = (self.filter.to_lowercase(), None);
                 for a in self.apps.iter().flatten().filter(|a| a.name.to_lowercase().contains(&q)) {
                     card(ui, |ui| row(ui, |ui| {
-                        ui.label(RichText::new(&a.name).strong());
+                        ui.label(RichText::new(&a.name).bold());
                         ui.label(muted(format!("{}  {}", a.version, a.id)));
                     }, |ui| {
                         if ui.add_enabled(idle, egui::Button::new("Hapus…")).clicked() {
@@ -823,34 +785,29 @@ impl Sapu {
     }
 
     fn lens(&mut self, ui: &mut Ui) {
-        header(ui, "Peta Disk", "Luas kotak sebanding dengan ukuran. Klik folder untuk masuk, centang di daftar untuk membuang.");
         let idle = self.job.is_none();
-        ui.horizontal(|ui| {
-            let mut go = None;
-            if primary(ui, idle, "Pindai folder home") { go = Some(self.env.home.clone()); }
-            if ui.add_enabled(idle, egui::Button::new("Pindai seluruh disk")).clicked() { go = Some(self.env.root.clone()); }
-            if let Some(root) = go {
-                self.start(move |_, p, tx| {
-                    let n = lens::scan(&root, p);
-                    if !p.cancelled() {
-                        let _ = tx.send(Msg::Lens(n));
-                    }
-                });
-            }
-        });
-        let (count, bytes) = if self.lens_picked.is_empty() { (0, 0) } else {
-            let g = &self.targeted(&Target::Lens)[0];
-            (g.items.len(), g.total())
-        };
-        if count > 0 {
-            ui.horizontal(|ui| {
-                if primary(ui, idle, &format!("Buang {count} item ({})", human(bytes))) {
-                    self.confirm = Some(Target::Lens);
-                }
-                if ui.button("Batalkan pilihan").clicked() {
+        let mut whole = false;
+        if self.lens.is_none() {
+            ui.vertical_centered(|ui| whole = ui.button("Pindai seluruh disk").clicked());
+            hero(ui, View::Lens, "Peta Disk", "Lihat folder mana yang paling memenuhi disk, masuk ke dalamnya, lalu buang yang tidak perlu.", None);
+            self.offer("Pindai", "folder home".into(), Act::Home, true);
+        } else {
+            let mut again = false;
+            row(ui, |ui| { ui.label(RichText::new("Peta Disk").size(25.0).bold()); }, |ui| {
+                whole = ui.button("Pindai seluruh disk").clicked();
+                again = ui.button("Pindai folder home").clicked();
+                if !self.lens_picked.is_empty() && ui.button("Batalkan pilihan").clicked() {
                     self.lens_picked.clear();
                 }
             });
+            if again {
+                self.scan_disk(self.env.home.clone());
+            }
+            let g = &self.targeted(&Target::Lens)[0];
+            self.offer("Buang", human(g.total()), Act::Confirm(Target::Lens), !g.items.is_empty());
+        }
+        if whole {
+            self.scan_disk(self.env.root.clone());
         }
         let Some(root) = &self.lens else { return };
         let (mut node, mut jump, mut enter_child) = (root, None, None);
@@ -865,10 +822,10 @@ impl Sapu {
                     jump = Some(depth);
                 }
             }
-            ui.label(RichText::new(human(node.size)).strong());
+            ui.label(RichText::new(human(node.size)).bold());
         });
         if node.denied {
-            ui.colored_label(AMBER, "Folder ini tidak dapat dibaca. Beri Sapu izin Full Disk Access.");
+            ui.colored_label(WARN, "Folder ini tidak dapat dibaca. Beri Sapu izin Full Disk Access.");
         }
 
         if self.lens_refusals.as_ref().is_none_or(|r| r.0 != node.path) {
@@ -878,7 +835,7 @@ impl Sapu {
         let refusals = &self.lens_refusals.as_ref().unwrap().1;
 
         let full = ui.available_rect_before_wrap();
-        let full = egui::Rect::from_min_size(full.min, vec2(full.width(), full.height().max(260.0)));
+        let full = egui::Rect::from_min_size(full.min, vec2(full.width(), full.height().max(220.0)));
         ui.allocate_rect(full, Sense::hover());
         let (area, list) = full.split_left_right_at_x(full.right() - 290.0);
         let mut side = ui.new_child(egui::UiBuilder::new().max_rect(list.with_min_x(list.left() + 12.0)));
@@ -927,14 +884,14 @@ impl Sapu {
             let (name, size) = child.map(|c| (c.name.clone(), c.size)).unwrap_or((format!("{} item lain", node.other.0), node.other.1));
             let enter = child.is_some_and(|c| !c.children.is_empty());
             let resp = ui.interact(r, ui.scope_id().with(("map", i)), if enter { Sense::click() } else { Sense::hover() });
-            // Folders are green, files are grey; larger entries are darker.
+            // Folders are violet, files are grey; larger entries are darker.
             let t = 1.0 - (i as f32 / 12.0).min(1.0);
             let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t) as u8;
-            let fill = if enter { Color32::from_rgb(mix(120, 24), mix(172, 104), mix(148, 76)) } else { Color32::from_rgb(mix(150, 84), mix(164, 100), mix(158, 94)) };
-            ui.painter().rect_filled(r, 5.0, if resp.hovered() { fill.gamma_multiply(0.85) } else { fill });
+            let fill = if enter { Color32::from_rgb(mix(118, 92), mix(92, 58), mix(214, 190)) } else { Color32::from_rgb(mix(98, 78), mix(100, 80), mix(136, 116)) };
+            ui.painter().rect_filled(r, 8.0, if resp.hovered() { fill.lerp_to_gamma(Color32::WHITE, 0.12) } else { fill });
             if r.width() > 64.0 && r.height() > 38.0 {
                 let p = ui.painter().with_clip_rect(r.shrink(6.0));
-                let ink = if t > 0.35 { Color32::WHITE } else { INK };
+                let ink = Color32::WHITE;
                 p.text(r.min + vec2(8.0, 6.0), Align2::LEFT_TOP, &name, FontId::proportional(14.0), ink);
                 p.text(r.min + vec2(8.0, 23.0), Align2::LEFT_TOP, human(size), FontId::proportional(12.0), ink);
             }
@@ -951,29 +908,27 @@ impl Sapu {
     }
 
     fn cloud(&mut self, ui: &mut Ui) {
-        header(ui, "Cloud", "Ruang disk yang dipakai folder cloud di Mac ini. Hanya baca: menghapus di sini akan menghapus di cloud.");
-        if primary(ui, self.job.is_none(), "Pindai folder cloud") {
-            self.start(|env, p, tx| {
-                let v = cloud::scan(env, p);
-                if !p.cancelled() {
-                    let _ = tx.send(Msg::Cloud(v));
+        if self.cloud.as_ref().is_none_or(Vec::is_empty) {
+            let (title, text) = if self.cloud.is_none() {
+                ("Cloud", "Lihat ruang yang dipakai iCloud Drive, Google Drive, OneDrive, dan Dropbox di Mac ini.")
+            } else {
+                ("Tidak ada folder cloud", "Tidak ditemukan folder layanan cloud di Mac ini.")
+            };
+            hero(ui, View::Cloud, title, text, None);
+        } else {
+            header(ui, "Cloud", "Hanya baca: menghapus dari folder ini juga menghapus berkas di cloud.");
+        }
+        self.offer(if self.cloud.is_none() { "Pindai" } else { "Ulangi" }, String::new(), Act::Cloud, true);
+        for a in self.cloud.iter().flatten() {
+            card(ui, |ui| {
+                row(ui, |ui| {
+                    ui.label(RichText::new(a.provider).bold());
+                    ui.label(muted(&a.account));
+                }, |ui| { ui.label(RichText::new(human(a.tree.size)).bold()); });
+                for c in a.tree.children.iter().take(12) {
+                    row(ui, |ui| { ui.label(&c.name); }, |ui| { ui.label(human(c.size)); });
                 }
             });
-        }
-        match &self.cloud {
-            Some(v) if v.is_empty() => { ui.label("Tidak ada folder cloud di Mac ini."); }
-            Some(v) => for a in v {
-                card(ui, |ui| {
-                    row(ui, |ui| {
-                        ui.label(RichText::new(a.provider).strong());
-                        ui.label(muted(&a.account));
-                    }, |ui| { ui.label(RichText::new(human(a.tree.size)).strong()); });
-                    for c in a.tree.children.iter().take(12) {
-                        row(ui, |ui| { ui.label(&c.name); }, |ui| { ui.label(human(c.size)); });
-                    }
-                });
-            },
-            None => {}
         }
     }
 
@@ -985,10 +940,10 @@ impl Sapu {
         header(ui, "Kondisi Mac", &format!("{} · menyala {} jam", s.os, s.uptime / 3600));
         let issues = monitor::health(s);
         if issues.is_empty() {
-            ui.label(RichText::new("Tidak ada masalah yang terdeteksi.").color(LEAF));
+            ui.label(RichText::new("Tidak ada masalah yang terdeteksi.").color(GOOD));
         }
         for (_, i) in issues {
-            ui.label(RichText::new(i).color(AMBER));
+            ui.label(RichText::new(i).color(WARN));
         }
         ui.columns(2, |c| {
             meter(&mut c[0], "CPU", format!("{:.0}%", s.cpu), format!("{} core", s.cores), s.cpu / 100.0);
@@ -1014,11 +969,11 @@ impl Sapu {
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::hover());
             let pts: Vec<_> = self.cpu_history.iter().rev().enumerate()
                 .map(|(i, v)| egui::pos2(r.right() - i as f32 * r.width() / 89.0, r.bottom() - v / 100.0 * r.height())).collect();
-            ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0, LINE));
-            ui.painter().line(pts, Stroke::new(2.0, LEAF));
+            ui.painter().hline(r.x_range(), r.bottom(), Stroke::new(1.0, glass(60)));
+            ui.painter().line(pts, Stroke::new(2.0, GOOD));
         });
         card(ui, |ui| {
-            ui.label(RichText::new("Pemakai RAM terbesar").strong());
+            ui.label(RichText::new("Pemakai RAM terbesar").bold());
             for (name, cpu, mem) in &s.top {
                 row(ui, |ui| { ui.label(name); }, |ui| {
                     ui.label(human(*mem));
@@ -1035,15 +990,15 @@ impl Sapu {
         let n = groups.iter().flat_map(|g| &g.items).filter(|i| i.selected).count();
         let bytes: u64 = groups.iter().map(Group::selected).sum();
         let (mut yes, mut no) = (false, false);
-        let modal = egui::Modal::new(egui::Id::unique("konfirmasi")).frame(Frame::new().fill(Color32::WHITE).corner_radius(10).inner_margin(20)).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("konfirmasi")).frame(Frame::new().fill(PANEL).stroke(Stroke::new(1.0, glass(40))).corner_radius(16).inner_margin(22)).show(ctx, |ui| {
             ui.set_width(400.0);
-            ui.label(RichText::new(if permanent { "Hapus permanen?" } else { "Pindahkan ke Tempat Sampah?" }).size(19.0).strong());
+            ui.label(RichText::new(if permanent { "Hapus permanen?" } else { "Pindahkan ke Tempat Sampah?" }).size(19.0).bold());
             ui.label(format!("{n} item, {}", human(bytes)));
             for g in groups.iter().filter(|g| g.items.iter().any(|i| i.selected)).take(6) {
                 ui.add(egui::Label::new(muted(format!("• {} ({})", g.title, human(g.selected())))).truncate());
             }
             ui.label(if permanent {
-                RichText::new("Tindakan ini tidak dapat dibatalkan.").color(RED)
+                RichText::new("Tindakan ini tidak dapat dibatalkan.").color(BAD)
             } else {
                 muted("Anda masih bisa mengembalikannya dari Tempat Sampah.")
             });
@@ -1091,32 +1046,53 @@ impl eframe::App for Sapu {
     }
 
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        egui::Panel::left("nav").exact_size(196.0).resizable(false).show_separator_line(false)
-            .frame(Frame::new().fill(PINE).inner_margin(12)).show(ui, |ui| self.sidebar(ui));
-        egui::CentralPanel::default().frame(Frame::new().fill(PAGE).inner_margin(Margin::symmetric(24, 18))).show(ui, |ui| {
-            self.status_bar(ui);
-            let view = self.view;
-            egui::ScrollArea::vertical().id_salt(NAV.iter().position(|n| n.0 == view)).auto_shrink(false).show(ui, |ui| match view {
-                View::Care => self.care(ui),
-                View::Cleanup => {
-                    header(ui, "Pembersihan", "Cache, log, dan sisa pekerjaan yang tidak diperlukan lagi.");
-                    tabs(ui, &mut self.cleanup, CLEANUP);
-                    self.module(ui, self.cleanup);
-                }
-                View::Protection => self.protection(ui),
-                View::Performance => self.performance(ui),
-                View::Apps => self.apps(ui),
-                View::Clutter => {
-                    header(ui, "Berkas Saya", "Temukan berkas besar, salinan ganda, dan foto yang mirip.");
-                    tabs(ui, &mut self.clutter, CLUTTER);
-                    self.module(ui, self.clutter);
-                }
-                View::Lens => self.lens(ui),
-                View::Cloud => self.cloud(ui),
-                View::Status => self.status(ui),
-            });
-        });
         let ctx = ui.ctx().clone();
+        let view = self.view;
+        look::background(&ctx, ui.painter(), ui.max_rect(), &view.skin());
+        egui::Panel::left("nav").exact_size(206.0).resizable(false).show_separator_line(false)
+            .frame(Frame::new().fill(Color32::from_black_alpha(54)).inner_margin(12)).show(ui, |ui| self.sidebar(ui));
+
+        // The status page keeps updating during a job; the others show its progress.
+        let job = self.job.clone().filter(|_| view != View::Status);
+        let spin = job.is_some().then(|| ctx.input(|i| i.time) as f32);
+        let top = if cfg!(target_os = "macos") { 34 } else { 18 };
+        egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 24, right: 24, top, bottom: 14 })).show(ui, |ui| {
+            let full = ui.max_rect();
+            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance) { 122.0 } else { 0.0 };
+            let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full.with_max_y(full.bottom() - dock)));
+            self.cta = None;
+            if let Some(p) = &job {
+                hero(&mut page, view, &p.stage(), &format!("{} berkas diperiksa", p.files()), spin);
+                self.offer(if p.cancelled() { "Berhenti…" } else { "Batal" }, String::new(), Act::Cancel, !p.cancelled());
+                ctx.request_repaint_after(Duration::from_millis(33));
+            } else {
+                self.notice_bar(&mut page);
+                match view {
+                    View::Cleanup => tabs(&mut page, &mut self.cleanup, CLEANUP),
+                    View::Protection => tabs(&mut page, &mut self.protection, &[(ProtectionTab::Threats, "Item mencurigakan"), (ProtectionTab::Privacy, "Jejak privasi"), (ProtectionTab::Permissions, "Izin aplikasi")]),
+                    View::Apps => tabs(&mut page, &mut self.apps_tab, &[(AppsTab::Uninstall, "Hapus aplikasi"), (AppsTab::Updates, "Pembaruan"), (AppsTab::Leftovers, "Sisa aplikasi")]),
+                    View::Clutter => tabs(&mut page, &mut self.clutter, CLUTTER),
+                    _ => {}
+                }
+                egui::ScrollArea::vertical().id_salt(NAV.iter().position(|n| n.0 == view)).auto_shrink(false).show(&mut page, |ui| match view {
+                    View::Care => self.care(ui),
+                    View::Cleanup => self.module(ui, self.cleanup),
+                    View::Protection => self.protection(ui),
+                    View::Performance => self.performance(ui),
+                    View::Apps => self.apps(ui),
+                    View::Clutter => self.module(ui, self.clutter),
+                    View::Lens => self.lens(ui),
+                    View::Cloud => self.cloud(ui),
+                    View::Status => self.status(ui),
+                });
+            }
+            if let Some(c) = self.cta.take() {
+                let at = egui::pos2(full.center().x, full.bottom() - 52.0);
+                if look::round_button(ui, at, view, c.label, &c.sub, c.enabled, spin).clicked() {
+                    self.act(c.act);
+                }
+            }
+        });
         self.confirm(&ctx);
     }
 }

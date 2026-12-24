@@ -4,7 +4,8 @@ set -eu
 cd "$(dirname "$0")/.."
 [ "$(uname)" = Darwin ] || { echo "Jalankan skrip ini di macOS." >&2; exit 1; }
 app=dist/Sapu.app
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp LICENSE crates/app/assets/Inter-LICENSE.txt "$app/Contents/Resources/"
 if [ "${SAPU_UNIVERSAL:-}" = 1 ]; then
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   cargo build --release -p sapu --target aarch64-apple-darwin --target x86_64-apple-darwin
