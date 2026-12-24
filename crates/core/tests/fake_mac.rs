@@ -1,0 +1,410 @@
+use sapu_core::*;
+use std::fs;
+use std::path::Path;
+
+#[path = "../examples/fake_mac.rs"]
+#[allow(dead_code)]
+mod fake;
+
+struct Mac {
+    env: Env,
+    p: Progress,
+    _dir: tempfile::TempDir,
+}
+
+fn mac() -> Mac {
+    let dir = tempfile::tempdir().unwrap();
+    fake::build(dir.path());
+    Mac { env: Env::fake(dir.path().canonicalize().unwrap()), p: Progress::default(), _dir: dir }
+}
+
+impl Mac {
+    fn home(&self, rel: &str) -> std::path::PathBuf {
+        self.env.home.join(rel)
+    }
+}
+
+fn labels(gs: &[Group]) -> Vec<&str> {
+    gs.iter().flat_map(|g| &g.items).map(|i| i.label.as_str()).collect()
+}
+
+fn group<'a>(gs: &'a [Group], title: &str) -> &'a Group {
+    gs.iter().find(|g| g.title == title).unwrap_or_else(|| panic!("tidak ada grup {title}"))
+}
+
+fn select_all(gs: &mut [Group]) {
+    gs.iter_mut().flat_map(|g| &mut g.items).for_each(|i| i.selected = true);
+}
+
+#[test]
+fn junk_scan_then_clean_moves_only_safe_items_to_trash() {
+    let m = mac();
+    let gs = junk::scan(&m.env, &m.p);
+    let caches = labels(std::slice::from_ref(group(&gs, "Cache aplikasi"))).join(" ");
+    assert!(caches.contains("com.contoh.lukisan") && !caches.contains("com.apple"));
+    assert_eq!(labels(std::slice::from_ref(group(&gs, "Item login rusak"))), ["com.hilang.helper.plist"]);
+    assert_eq!(labels(std::slice::from_ref(group(&gs, "Preferensi rusak"))), ["com.contoh.rusak.plist"]);
+    assert!(group(&gs, "Cadangan perangkat iOS").items.iter().all(|i| !i.selected));
+
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    assert!(r.trashed && r.bytes > 20_000_000);
+    assert!(!m.home("Library/Caches/com.contoh.lukisan").exists());
+    assert!(m.home(".Trash/com.contoh.lukisan/thumbs.db").exists());
+    assert!(m.home("Library/Application Support/MobileSync/Backup/0000-AAAA").exists());
+    assert!(m.home("Library/Caches/com.apple.Safari").exists());
+    assert!(m.home("Library/Logs/Sapu/history.log").exists());
+}
+
+#[test]
+fn every_scanner_result_passes_the_safety_gate() {
+    let m = mac();
+    let mut all = junk::scan(&m.env, &m.p);
+    all.extend(junk::ai(&m.env, &m.p));
+    all.extend(junk::mail(&m.env, &m.p));
+    all.extend(junk::trash_bin(&m.env, &m.p));
+    all.extend(clutter::large_and_old(&m.env, &m.p));
+    all.extend(clutter::duplicates(&m.env, &m.p));
+    all.extend(clutter::similar_images(&m.env, &m.p));
+    all.extend(clutter::downloads(&m.env, &m.p));
+    all.extend(privacy::scan(&m.env, &m.p));
+    all.extend(apps::leftovers(&m.env, &m.p));
+    all.extend(protection::scan(&m.env, &m.p));
+    for g in all.iter().filter(|g| g.removal != Removal::ReadOnly && g.removal != Removal::Admin) {
+        for i in &g.items {
+            safety::check(&m.env, &i.path).unwrap_or_else(|e| panic!("{}: {e}", i.path.display()));
+        }
+    }
+}
+
+#[test]
+fn safety_gate_refuses_dangerous_paths() {
+    use safety::Refusal::*;
+    let m = mac();
+    let check = |p: &Path| safety::check(&m.env, p).unwrap_err();
+    for keep in ["", "Library", "library/caches", "Documents", "Library/Keychains/login.keychain-db",
+        "Library/CloudStorage/GoogleDrive-demo@contoh.id/kerja.key", "Library/Application Support",
+        "Pictures/Photos Library.photoslibrary/originals"] {
+        let p = m.home(keep);
+        let e = check(&p);
+        // A case-sensitive disk reports odd-case paths as missing instead.
+        assert!(e == Protected || e == Missing, "{keep}: {e:?}");
+    }
+    assert_eq!(check(Path::new("relatif/x")), Malformed);
+    assert_eq!(check(&m.home("Documents/../Library/Keychains")), Malformed);
+    assert_eq!(check(Path::new("/etc/passwd")), Outside);
+    assert_eq!(check(&m.env.sys("/System/Applications/Mail.app")), Outside);
+    assert_eq!(check(&m.home("tidak-ada/x")), Missing);
+    // A link inside a cleanable folder must not lead out of it.
+    std::os::unix::fs::symlink("/etc", m.home("Library/Caches/tipuan")).unwrap();
+    assert_eq!(check(&m.home("Library/Caches/tipuan/passwd")), Outside);
+    std::os::unix::fs::symlink(m.home("Library/Keychains"), m.home("Library/Caches/kunci")).unwrap();
+    assert_eq!(check(&m.home("Library/Caches/kunci/login.keychain-db")), Protected);
+    assert!(safety::check(&m.env, &m.home("Library/Caches/tipuan")).is_ok());
+    assert_eq!(safety::check_permanent(&m.env, &m.home("Documents/unik.pdf")).unwrap_err(), Outside);
+}
+
+#[test]
+fn duplicates_keep_at_least_one_true_copy() {
+    let m = mac();
+    let mut gs = clutter::duplicates(&m.env, &m.p);
+    assert_eq!(gs.len(), 1);
+    assert_eq!(gs[0].items.len(), 3, "isi pustaka Foto tidak boleh ikut: {:?}", labels(&gs));
+
+    select_all(&mut gs);
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert_eq!((r.removed, r.failed.len()), (0, 3));
+
+    // One selected copy was edited after the scan: it is no longer a duplicate.
+    gs[0].items[0].selected = false;
+    let edited = gs[0].items[1].path.clone();
+    fs::write(&edited, b"versi baru").unwrap();
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert_eq!((r.removed, r.failed.len()), (1, 1));
+    assert!(edited.exists() && gs[0].items[0].path.exists());
+}
+
+#[test]
+fn similar_images_group_resized_copies() {
+    let m = mac();
+    let gs = clutter::similar_images(&m.env, &m.p);
+    assert_eq!(gs.len(), 1);
+    assert_eq!(labels(&gs), ["pantai.png", "pantai-kecil.jpg"]);
+}
+
+#[test]
+fn large_old_and_downloads() {
+    let m = mac();
+    let gs = clutter::large_and_old(&m.env, &m.p);
+    assert_eq!(labels(&gs), ["liburan.mp4", "skripsi-lama.zip"]);
+    assert!(labels(&clutter::downloads(&m.env, &m.p)).contains(&"Pemasang.dmg"));
+}
+
+#[test]
+fn uninstall_leaves_the_sibling_app_alone() {
+    let m = mac();
+    let list = apps::list(&m.env, &m.p);
+    assert!(list.iter().all(|a| a.id != "com.apple.mail"));
+    let app = list.iter().find(|a| a.name == "Lukisan").unwrap();
+    let plan = apps::uninstall_plan(&m.env, app, &m.p);
+    assert!(!labels(&plan).iter().any(|l| l.contains("beta")), "{:?}", labels(&plan));
+    assert_eq!(labels(std::slice::from_ref(group(&plan, "Mungkin terkait"))), ["Lukisan"]);
+
+    let r = clean::clean(&m.env, &plan, &m.p);
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    assert!(!app.path.exists() && !m.home("Library/Preferences/com.contoh.lukisan.plist").exists());
+    assert!(m.env.sys("/Applications/Lukisan Beta.app").exists());
+    assert!(m.home("Library/Caches/com.contoh.lukisan.beta").exists());
+    assert!(m.home("Library/Application Support/Lukisan").exists());
+}
+
+#[test]
+fn leftovers_ignore_installed_vendors() {
+    let m = mac();
+    let gs = apps::leftovers(&m.env, &m.p);
+    let all = labels(&gs);
+    assert!(all.contains(&"net.lama.pemutar") && all.contains(&"net.lama.pemutar.plist"));
+    assert!(!all.iter().any(|l| l.contains("lukisan") || l.contains("apple")), "{all:?}");
+}
+
+#[test]
+fn protection_flags_only_suspicious_items() {
+    let m = mac();
+    let gs = protection::scan(&m.env, &m.p);
+    let mine = group(&gs, "Item mencurigakan");
+    assert_eq!(labels(std::slice::from_ref(mine)), ["com.apple.updater.plist"]);
+    assert!(mine.items[0].note.contains("mengunduh lalu menjalankan"));
+    assert_eq!(group(&gs, "Item sistem mencurigakan").removal, Removal::ReadOnly);
+    assert_eq!(group(&gs, "Berkas terdeteksi").items.len(), 1);
+}
+
+#[test]
+fn privacy_never_offers_bookmarks() {
+    let m = mac();
+    let gs = privacy::scan(&m.env, &m.p);
+    let all = labels(&gs);
+    assert!(all.contains(&"History") && all.contains(&"History-journal") && all.contains(&"cookies.sqlite"));
+    assert!(!all.contains(&"Bookmarks") && !all.contains(&"places.sqlite"));
+    assert!(gs.iter().flat_map(|g| &g.items).all(|i| !i.selected));
+}
+
+#[test]
+fn emptying_trash_is_permanent_and_name_clashes_are_kept_apart() {
+    let m = mac();
+    fs::write(m.home("Documents/lama.mov"), b"lain").unwrap();
+    clean::trash(&m.env, &m.home("Documents/lama.mov")).unwrap();
+    assert!(m.home(".Trash/lama.mov 2").exists());
+    let mut gs = junk::trash_bin(&m.env, &m.p);
+    select_all(&mut gs);
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert_eq!((r.removed, r.trashed), (2, false));
+    assert_eq!(fsutil::children(&m.home(".Trash")).len(), 0);
+}
+
+#[test]
+fn lens_sizes_add_up_and_cloud_is_found() {
+    let m = mac();
+    let t = lens::scan(&m.env.home, &m.p).unwrap();
+    assert_eq!(t.size, t.children.iter().map(|c| c.size).sum::<u64>() + t.other.1);
+    assert!(t.children.windows(2).all(|w| w[0].size >= w[1].size));
+    let c = cloud::scan(&m.env, &m.p);
+    assert_eq!((c[0].provider, c[0].account.as_str()), ("Google Drive", "demo@contoh.id"));
+}
+
+#[test]
+fn cancelled_clean_removes_nothing() {
+    let m = mac();
+    let gs = junk::scan(&m.env, &m.p);
+    m.p.cancel();
+    assert_eq!(clean::clean(&m.env, &gs, &m.p).removed, 0);
+}
+
+#[test]
+fn versions_and_appcasts() {
+    assert!(apps::newer("1.10", "1.9") && apps::newer("2.0.1", "2.0"));
+    assert!(!apps::newer("2.0", "2.0.0") && !apps::newer("", "1"));
+    let xml = r#"<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+        <item><enclosure sparkle:version="90" sparkle:shortVersionString="1.9"/></item>
+        <item><sparkle:version>100</sparkle:version><sparkle:shortVersionString>1.10</sparkle:shortVersionString></item>
+        <item><sparkle:channel>beta</sparkle:channel><sparkle:version>200</sparkle:version></item></channel></rss>"#;
+    let r = apps::parse_appcast(xml, "15.0").unwrap();
+    assert_eq!((r.build.as_str(), r.version.as_str()), ("100", "1.10"));
+}
+
+#[test]
+fn parses_macos_command_output() {
+    let b = monitor::parse_battery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t87%; charging; 0:40 remaining");
+    assert_eq!(b, Some(monitor::Battery { percent: 87, charging: true }));
+    let d = performance::parse_disabled("disabled services = {\n\t\"com.a\" => disabled\n\t\"com.b\" => enabled\n\t\"com.c\" => true\n}");
+    assert_eq!(d, ["com.a", "com.c"]);
+    let p = protection::parse_permissions("kTCCServiceCamera|us.zoom.xos|2\nkTCCServiceMicrophone|a.b|0");
+    assert_eq!((p[0].service.as_str(), p[0].allowed, p[1].allowed), ("Camera", true, false));
+    assert_eq!(human(1_500_000), "1.5 MB");
+}
+
+#[test]
+fn disk_map_removal_is_strict_and_updates_the_tree() {
+    use safety::Refusal::*;
+    let m = mac();
+    let why = |p: std::path::PathBuf| safety::check_manual(&m.env, &p).unwrap_err();
+    for rel in ["Library/Preferences/com.contoh.lukisan.plist", "Library/Caches/com.apple.Safari", ".cache2"] {
+        fs::create_dir_all(m.home(".cache2")).unwrap();
+        assert_eq!(why(m.home(rel)), AppData, "{rel}");
+    }
+    assert_eq!(why(m.home(".Trash/lama.mov")), InTrash);
+    assert_eq!(why(m.env.sys("/Applications/Lukisan.app")), IsApp);
+    assert_eq!(why(m.home("Documents")), Protected);
+
+    let mut tree = lens::scan(&m.env.home, &m.p).unwrap();
+    let before = tree.size;
+    let mut g = Group::new("Dipilih", "", Safety::Safe);
+    g.manual = true;
+    g.push(m.home("Documents/arsip"), 1, "");
+    g.push(m.home("Library/Preferences/com.contoh.lukisan.plist"), 1, "");
+    let r = clean::clean(&m.env, &[g], &m.p);
+    assert_eq!((r.removed, r.failed.len()), (1, 1));
+    assert!(m.home("Library/Preferences/com.contoh.lukisan.plist").exists());
+
+    let freed = lens::detach(&mut tree, &m.home("Documents/arsip"));
+    assert!(freed > 1_000_000 && tree.size == before - freed);
+    let at = lens::locate(&tree, &m.home("Documents/arsip"));
+    assert_eq!(tree.children[at[0]].name, "Documents");
+    assert_eq!(at.len(), 1);
+}
+
+#[test]
+fn full_disk_access_is_probed() {
+    use std::os::unix::fs::PermissionsExt;
+    let m = mac();
+    assert_eq!(access::full_disk(&m.env), access::Access::Unknown);
+    let db = m.home("Library/Application Support/com.apple.TCC/TCC.db");
+    fs::create_dir_all(db.parent().unwrap()).unwrap();
+    fs::write(&db, b"").unwrap();
+    assert_eq!(access::full_disk(&m.env), access::Access::Granted);
+    fs::set_permissions(&db, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::File::open(&db).is_err() { // root can read everything
+        assert_eq!(access::full_disk(&m.env), access::Access::Missing);
+    }
+}
+
+#[test]
+fn alerts_wait_for_persistence_and_do_not_nag() {
+    use monitor::{Alerts, Problem::*};
+    use std::time::{Duration, Instant};
+    let (mut a, t) = (Alerts::default(), Instant::now());
+    let low = [(Disk, "penuh".to_owned()), (Uptime, "lama".to_owned())];
+    assert!(a.update(&low, t).is_empty() && a.update(&low, t).is_empty());
+    assert_eq!(a.update(&low, t), ["penuh"]);
+    assert!(a.update(&low, t + Duration::from_secs(3600)).is_empty());
+    assert_eq!(a.update(&low, t + Duration::from_secs(7 * 3600)), ["penuh"]);
+    let mut b = Alerts::default();
+    b.update(&low, t);
+    b.update(&low, t);
+    b.update(&[], t);
+    assert!(b.update(&low, t).is_empty(), "hitungan harus diulang setelah pulih");
+}
+
+#[test]
+fn reads_sips_dimensions() {
+    assert_eq!(clutter::parse_sips("/x/a.heic\n  pixelWidth: 4032\n  pixelHeight: 3024\n"), Some((4032, 3024)));
+    assert_eq!(clutter::parse_sips("Error: bukan gambar"), None);
+}
+
+#[test]
+fn system_caches_exclude_apple_and_stay_in_their_folders() {
+    use safety::Refusal::*;
+    let m = mac();
+    let mut gs = junk::system(&m.env, &m.p);
+    assert_eq!(labels(&gs), ["com.contoh.layanan", "Contoh 'Aneh'"]);
+    assert!(gs.iter().flat_map(|g| &g.items).all(|i| !i.selected));
+
+    let check = |p: &str| safety::check_system(&m.env, &m.env.sys(p)).unwrap_err();
+    assert_eq!(check("/Library/Caches"), Outside);
+    assert_eq!(check("/Library/Caches/com.contoh.layanan/data"), Outside);
+    assert_eq!(check("/Library/LaunchDaemons/com.contoh.daemon.plist"), Outside);
+    assert_eq!(check("/Library/Caches/../LaunchDaemons"), Malformed);
+    assert_eq!(check("/Library/Caches/a\nb"), Malformed);
+    assert_eq!(check("/Library/Logs/DiagnosticReports"), Protected);
+    assert_eq!(check("/Library/Caches/com.apple.penting"), Protected);
+
+    // A link in the shared cache folder is removed itself, not what it points to.
+    std::os::unix::fs::symlink(m.home("Documents"), m.env.sys("/Library/Caches/tautan")).unwrap();
+    let extra = Item { path: m.env.sys("/Library/Caches/tautan"), size: 0, label: "tautan".into(), note: String::new(), selected: true };
+    gs[0].items.push(extra);
+    // An item smuggled into an admin group is refused.
+    let foreign = Item { path: m.home("Documents/unik.pdf"), size: 0, label: "x".into(), note: String::new(), selected: true };
+    gs[0].items.push(foreign);
+    select_all(&mut gs);
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert_eq!((r.removed, r.failed.len(), r.trashed), (3, 1, false));
+    assert!(m.home("Documents/unik.pdf").exists());
+    assert!(m.env.sys("/Library/Caches/com.apple.penting/data").exists());
+}
+
+#[test]
+fn appcast_respects_system_requirements() {
+    let xml = r#"<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel>
+        <item><sparkle:version>300</sparkle:version><sparkle:minimumSystemVersion>16.0</sparkle:minimumSystemVersion><enclosure url="https://x/c.zip"/></item>
+        <item><sparkle:version>400</sparkle:version><enclosure url="https://x/d.exe" sparkle:os="windows"/></item>
+        <item><sparkle:version>200</sparkle:version>
+          <enclosure url="https://x/b.zip?v=1" sparkle:edSignature="c2ln"/>
+          <sparkle:deltas><enclosure url="https://x/b.delta" sparkle:edSignature="ZA=="/></sparkle:deltas></item></channel></rss>"#;
+    let r = apps::parse_appcast(xml, "15.2").unwrap();
+    assert_eq!((r.build.as_str(), r.url.as_str(), r.signature.as_str()), ("200", "https://x/b.zip?v=1", "c2ln"));
+    assert_eq!(apps::parse_appcast(xml, "16.1").unwrap().build, "300");
+
+    let m = mac();
+    let mut app = apps::read_app(&m.env.sys("/Applications/Lukisan.app")).unwrap();
+    assert!(apps::update_for(&app, r.clone()).is_none(), "build 210 sudah lebih baru");
+    app.build = "150".into();
+    assert!(apps::update_for(&app, r.clone()).unwrap().blocked.is_some(), "tanpa kunci harus ditolak");
+    app.key = Some("kunci".into());
+    assert!(apps::update_for(&app, r.clone()).unwrap().blocked.is_none());
+    for url in ["http://x/b.zip", "https://x/b.pkg"] {
+        assert!(apps::update_for(&app, apps::Release { url: url.into(), ..r.clone() }).unwrap().blocked.is_some());
+    }
+}
+
+#[test]
+fn update_signature_must_match() {
+    // RFC 8032, test vector 3.
+    let hex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<_>>();
+    let b64 = |v: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, v);
+    let key = b64(&hex("fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025"));
+    let sig = b64(&hex("6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"));
+    let f = tempfile::NamedTempFile::new().unwrap();
+    fs::write(f.path(), hex("af82")).unwrap();
+    assert_eq!(install::verify_archive(&key, &sig, f.path()), Ok(()));
+    fs::write(f.path(), hex("af83")).unwrap();
+    assert!(install::verify_archive(&key, &sig, f.path()).is_err());
+    fs::write(f.path(), hex("af82")).unwrap();
+    assert!(install::verify_archive(&key, "", f.path()).is_err());
+    assert!(install::verify_archive("bukan kunci", &sig, f.path()).is_err());
+}
+
+#[test]
+fn update_swap_replaces_the_app_and_survives_failure() {
+    let m = mac();
+    let old = apps::read_app(&m.env.sys("/Applications/Lukisan.app")).unwrap();
+    let box_ = tempfile::tempdir().unwrap();
+    let new = box_.path().join("folder/Lukisan.app");
+    fs::create_dir_all(new.join("Contents")).unwrap();
+    let info = fs::read_to_string(old.path.join("Contents/Info.plist")).unwrap().replace(">210<", ">220<");
+    fs::write(new.join("Contents/Info.plist"), info).unwrap();
+
+    assert!(install::find_app(box_.path(), &old, "230").is_err(), "versi berbeda dari yang diumumkan");
+    let other = apps::read_app(&m.env.sys("/Applications/Catatan.app")).unwrap();
+    assert!(install::find_app(box_.path(), &other, "220").is_err(), "aplikasi lain");
+    let found = install::find_app(box_.path(), &old, "220").unwrap();
+
+    assert!(install::swap(&m.env, &old, &box_.path().join("tidak-ada.app")).is_err());
+    assert_eq!(apps::read_app(&old.path).unwrap().build, "210", "kegagalan tidak boleh merusak aplikasi");
+
+    install::swap(&m.env, &old, &found).unwrap();
+    assert_eq!(apps::read_app(&old.path).unwrap().build, "220");
+    assert!(m.home(".Trash/Lukisan (versi lama 2.1).app/Contents/MacOS/Lukisan").exists());
+    let left = fsutil::children(&m.env.sys("/Applications"));
+    assert_eq!(left.len(), 3, "tidak boleh ada berkas sementara: {left:?}");
+    assert_eq!(install::parse_team("Identifier=a\nTeamIdentifier=ABC123\n"), Some("ABC123"));
+    assert_eq!(install::parse_team("TeamIdentifier=not set"), None);
+}
