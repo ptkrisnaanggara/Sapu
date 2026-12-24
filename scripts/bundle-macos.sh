@@ -1,12 +1,19 @@
 #!/bin/sh
-# Builds dist/Sapu.app. Run on a Mac with Rust and the Xcode Command Line Tools installed.
+# Builds dist/Sapu.app for this Mac, or for both Apple Silicon and Intel with SAPU_UNIVERSAL=1. Run on a Mac with Rust and the Xcode Command Line Tools installed.
 set -eu
 cd "$(dirname "$0")/.."
 [ "$(uname)" = Darwin ] || { echo "Jalankan skrip ini di macOS." >&2; exit 1; }
-cargo build --release -p sapu
 app=dist/Sapu.app
 mkdir -p "$app/Contents/MacOS"
-cp target/release/sapu "$app/Contents/MacOS/Sapu"
+if [ "${SAPU_UNIVERSAL:-}" = 1 ]; then
+  rustup target add aarch64-apple-darwin x86_64-apple-darwin
+  cargo build --release -p sapu --target aarch64-apple-darwin --target x86_64-apple-darwin
+  lipo -create -output "$app/Contents/MacOS/Sapu" \
+    target/aarch64-apple-darwin/release/sapu target/x86_64-apple-darwin/release/sapu
+else
+  cargo build --release -p sapu
+  cp target/release/sapu "$app/Contents/MacOS/Sapu"
+fi
 cat > "$app/Contents/Info.plist" <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -1,0 +1,84 @@
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Uji
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  app:
+    name: Sapu.app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Bangun untuk Apple Silicon dan Intel
+        run: SAPU_UNIVERSAL=1 ./scripts/bundle-macos.sh
+      - name: Periksa bundel
+        run: |
+          codesign --verify --strict dist/Sapu.app
+          lipo -archs dist/Sapu.app/Contents/MacOS/Sapu
+
+      # The runner is a throwaway Mac, so real system functions can be exercised here.
+      - name: Coba baris perintah di macOS sungguhan
+        run: |
+          sapu=dist/Sapu.app/Contents/MacOS/Sapu
+          $sapu status
+          $sapu scan junk | tail -3
+          $sapu scan system | tail -3
+          $sapu maintain disk | tail -3
+
+          app="/Applications/Uji Sapu.app"
+          mkdir -p "$app/Contents" ~/Library/Caches/id.sapu.uji
+          echo data > ~/Library/Caches/id.sapu.uji/berkas
+          plutil -create xml1 "$app/Contents/Info.plist"
+          plutil -insert CFBundleIdentifier -string id.sapu.uji "$app/Contents/Info.plist"
+          $sapu uninstall "Uji Sapu" --yes
+          test ! -e "$app"
+          test ! -e ~/Library/Caches/id.sapu.uji
+      - name: Buka aplikasi dengan data tiruan
+        run: |
+          cargo run --locked -q -p sapu-core --example fake_mac -- "$RUNNER_TEMP/fake"
+          SAPU_ROOT="$RUNNER_TEMP/fake" dist/Sapu.app/Contents/MacOS/Sapu > "$RUNNER_TEMP/gui.log" 2>&1 &
+          pid=$!
+          sleep 12
+          screencapture -x "$RUNNER_TEMP/layar.png" || true
+          cat "$RUNNER_TEMP/gui.log"
+          kill -0 $pid   # gagal bila aplikasi sudah berhenti sendiri
+          kill $pid
+
+      # ditto keeps the executable bit and signature, which plain artifact uploads lose.
+      - run: ditto -c -k --keepParent dist/Sapu.app Sapu-macos.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sapu-macos
+          path: Sapu-macos.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: layar
+          path: ${{ runner.temp }}/layar.png
+          if-no-files-found: ignore

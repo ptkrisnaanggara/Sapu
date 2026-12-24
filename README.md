@@ -17,6 +17,12 @@ Sapu.app ditandatangani secara lokal, jadi izin itu mungkin perlu diberikan ulan
 
 Menutup jendela hanya menyembunyikannya; Sapu tetap ada di menu bar. Pilih **Keluar** di sana untuk berhenti.
 
+### Mengunduh hasil build
+
+Setiap push diuji dan dibangun di macOS lewat GitHub Actions. Buka tab **Actions**, pilih build terakhir,
+lalu unduh `Sapu-macos`. Aplikasinya belum dinotarisasi Apple, jadi macOS akan memblokirnya saat pertama dibuka.
+Izinkan lewat System Settings › Privacy & Security › **Open Anyway**.
+
 ## Mencoba tanpa risiko
 
 Membuat Mac tiruan berisi berkas contoh. Sapu tidak menyentuh berkas asli selama `SAPU_ROOT` terpasang.
@@ -76,3 +82,7 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 - `crates/app`: aplikasi egui dan baris perintah
 
 Uji: `cargo test`
+
+## Lisensi
+
+[MIT](LICENSE)

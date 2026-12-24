@@ -408,3 +408,16 @@ fn update_swap_replaces_the_app_and_survives_failure() {
     assert_eq!(install::parse_team("Identifier=a\nTeamIdentifier=ABC123\n"), Some("ABC123"));
     assert_eq!(install::parse_team("TeamIdentifier=not set"), None);
 }
+
+/// Uses the real `sips`, so it only runs on a Mac.
+#[cfg(target_os = "macos")]
+#[test]
+fn heic_photos_match_their_originals() {
+    let m = mac();
+    let heic = m.home("Pictures/pantai-iphone.heic");
+    let done = std::process::Command::new("/usr/bin/sips").args(["-s", "format", "heic"])
+        .arg(m.home("Pictures/pantai.png")).arg("--out").arg(&heic).output().unwrap();
+    assert!(heic.exists(), "{}", String::from_utf8_lossy(&done.stderr));
+    let gs = clutter::similar_images(&m.env, &m.p);
+    assert!(labels(&gs).contains(&"pantai-iphone.heic"), "{:?}", labels(&gs));
+}
