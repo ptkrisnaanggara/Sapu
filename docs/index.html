@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sapu: pembersih Mac sumber terbuka</title>
+<meta name="description" content="Sapu membersihkan cache, duplikat, dan sisa aplikasi di Mac. Ditulis dengan Rust, sumber terbuka, berbahasa Indonesia.">
+<meta property="og:title" content="Sapu: pembersih Mac sumber terbuka">
+<meta property="og:description" content="Lihat apa yang memenuhi Mac Anda, lalu putuskan sendiri apa yang dibuang.">
+<meta property="og:image" content="https://ptkrisnaanggara.github.io/Sapu/img/peta.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%2312312b'/%3E%3Cpath d='M16.5 6h3v11h-3zM14 18h8l5 12H9z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root { --pine:#12312b; --pine-2:#244e44; --leaf:#187a54; --page:#f3f6f4; --card:#fff; --line:#dae2dd; --ink:#182420; --muted:#54655e; }
+* { box-sizing:border-box; margin:0 }
+html { scroll-behavior:smooth }
+body { font:17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Ubuntu, Roboto, sans-serif; color:var(--ink); background:var(--page) }
+.wrap { width:min(1080px, 100% - 40px); margin-inline:auto }
+a { color:var(--leaf) }
+:focus-visible { outline:3px solid #7fc9a8; outline-offset:3px; border-radius:6px }
+img { display:block; width:100%; height:auto }
+h1, h2 { line-height:1.1; letter-spacing:-.025em; text-wrap:balance }
+h2 { font-size:clamp(1.7rem, 3.4vw, 2.4rem); margin-bottom:14px }
+section { padding:84px 0 0 }
+.intro { max-width:60ch; color:var(--muted); margin-bottom:32px }
+
+header { background:var(--pine); color:#fff; padding-bottom:clamp(120px, 24vw, 290px) }
+nav { display:flex; justify-content:space-between; align-items:center; padding:22px 0 }
+nav b { font-size:1.35rem; letter-spacing:-.02em }
+nav a { color:#cdded7; text-decoration:none; margin-left:22px }
+nav a:hover { color:#fff; text-decoration:underline }
+h1 { font-size:clamp(2.4rem, 6.6vw, 4.6rem); max-width:15ch; margin:clamp(36px, 6vw, 72px) 0 20px }
+.lead { max-width:52ch; color:#cdded7; font-size:1.15rem }
+.actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:30px }
+.btn { padding:12px 22px; border-radius:9px; text-decoration:none; font-weight:600; background:#fff; color:var(--pine) }
+.btn:hover { background:#dcebe4 }
+.btn.quiet { background:transparent; color:#fff; box-shadow:inset 0 0 0 1px #5d8478 }
+.btn.quiet:hover { background:var(--pine-2) }
+.hero-shot { margin-top:calc(-1 * clamp(90px, 21vw, 255px)) }
+figure { border-radius:12px; overflow:hidden; border:1px solid var(--line); background:var(--card) }
+.hero-shot figure { box-shadow:0 24px 60px -24px rgba(18,49,43,.55) }
+.caption { color:var(--muted); font-size:.9rem; margin-top:12px }
+
+.map { display:grid; gap:4px; grid-template-columns:repeat(12, 1fr); grid-auto-rows:minmax(150px, auto) }
+.map > div { color:#fff; border-radius:8px; padding:18px 20px }
+.map h3 { font-size:1.12rem; line-height:1.25; margin-bottom:6px }
+.map p { font-size:.95rem; line-height:1.5; color:#e6f1ec }
+.a { grid-column:span 5; grid-row:span 2; background:#18684c } .b { grid-column:span 7; background:#1c6d50 }
+.c { grid-column:span 4; background:#226f55 } .d { grid-column:span 3; background:#2a7259 }
+.e { grid-column:span 4; background:#2c745c } .f { grid-column:span 5; background:#2f765f } .g { grid-column:span 3; background:#327862 }
+.a h3 { font-size:1.5rem }
+
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:28px 32px }
+.pair p { margin-top:14px; color:var(--muted) }
+.pair strong { color:var(--ink) }
+
+.rules { list-style:none; padding:0; border-top:1px solid var(--line) }
+.rules li { display:grid; grid-template-columns:minmax(0, 4fr) minmax(0, 7fr); gap:8px 32px; padding:18px 0; border-bottom:1px solid var(--line) }
+.rules span { color:var(--muted) }
+
+pre { background:var(--pine); color:#e6f1ec; border-radius:10px; padding:20px 22px; overflow-x:auto; font:14.5px/1.75 ui-monospace, "SF Mono", Menlo, monospace; margin:0 0 22px }
+pre i { color:#8fb5a6; font-style:normal }
+.note { max-width:68ch; color:var(--muted) }
+.note + .note { margin-top:12px }
+footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px; color:var(--muted); font-size:.93rem }
+
+@media (max-width:760px) {
+  section { padding-top:60px }
+  .map > div { grid-column:span 12; grid-row:auto }
+  .map { grid-auto-rows:auto }
+  .pair, .rules li { grid-template-columns:1fr }
+  nav a { margin-left:16px }
+}
+@media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <nav><b>Sapu</b><div><a href="#fitur">Fitur</a><a href="#pasang">Pasang</a><a href="https://github.com/ptkrisnaanggara/Sapu">GitHub</a></div></nav>
+    <h1>Bersihkan Mac tanpa <span style="white-space:nowrap">menebak-nebak</span></h1>
+    <p class="lead">Sapu menunjukkan apa yang memenuhi disk Anda dan alasannya. Anda yang memutuskan apa yang dibuang. Sumber terbuka, ditulis dengan Rust.</p>
+    <div class="actions"><a class="btn" href="#pasang">Pasang Sapu</a><a class="btn quiet" href="https://github.com/ptkrisnaanggara/Sapu">Lihat kodenya</a></div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero-shot">
+    <figure><img src="img/peta.png" width="1600" height="1057" alt="Halaman Peta Disk di Sapu: kotak hijau menggambarkan ukuran tiap folder, dengan daftar yang bisa dicentang di sebelahnya"></figure>
+    <p class="caption">Peta Disk. Semua gambar di halaman ini memakai data contoh.</p>
+  </div>
+
+  <section id="fitur"><div class="wrap">
+    <h2>Satu aplikasi untuk merapikan Mac</h2>
+    <p class="intro">Setiap bagian bisa dipakai sendiri, atau mulai dari Perawatan Cerdas yang menjalankan lima pemeriksaan sekaligus.</p>
+    <div class="map">
+      <div class="a"><h3>Pembersihan</h3><p>Cache dan log aplikasi, sampah Xcode, paket npm, Cargo, dan Homebrew, lampiran Mail, sampai model AI lokal yang memakan puluhan gigabita.</p></div>
+      <div class="b"><h3>Berkas Saya</h3><p>Temukan berkas besar dan lama, salinan yang identik, foto yang mirip termasuk HEIC, dan unduhan yang terlupakan.</p></div>
+      <div class="c"><h3>Aplikasi</h3><p>Hapus aplikasi beserta sisa berkasnya, dan pasang pembaruan Sparkle yang tanda tangannya sah.</p></div>
+      <div class="d"><h3>Peta Disk</h3><p>Lihat folder terbesar, masuk ke dalamnya, lalu buang.</p></div>
+      <div class="e"><h3>Perlindungan</h3><p>Periksa item mencurigakan, jejak peramban, dan izin aplikasi. Bukan pengganti antivirus.</p></div>
+      <div class="f"><h3>Performa</h3><p>Atur program yang berjalan otomatis dan jalankan perawatan seperti membersihkan cache DNS.</p></div>
+      <div class="g"><h3>Menu bar</h3><p>Pantau CPU, RAM, disk, dan baterai.</p></div>
+    </div>
+  </div></section>
+
+  <section><div class="wrap pair">
+    <div><figure><img loading="lazy" src="img/perawatan.png" width="1600" height="1057" alt="Perawatan Cerdas menampilkan ukuran sampah sistem, sampah AI, sisa aplikasi, dan duplikat"></figure>
+      <p><strong>Perawatan Cerdas.</strong> Hanya cache dan log yang dipilih otomatis. Sisanya menunggu keputusan Anda.</p></div>
+    <div><figure><img loading="lazy" src="img/duplikat.png" width="1600" height="1057" alt="Tiga salinan berkas laporan.pdf yang identik beserta foldernya"></figure>
+      <p><strong>Duplikat.</strong> Isi berkas dibandingkan, bukan namanya. Minimal satu salinan selalu disisakan.</p></div>
+    <div><figure><img loading="lazy" src="img/aplikasi.png" width="1600" height="1057" alt="Daftar aplikasi terpasang beserta ukuran dan tombol hapus"></figure>
+      <p><strong>Aplikasi.</strong> Lihat rencana penghapusan sebelum ada yang berubah.</p></div>
+    <div><figure><img loading="lazy" src="img/perlindungan.png" width="1600" height="1057" alt="Item mencurigakan yang mengunduh lalu menjalankan skrip"></figure>
+      <p><strong>Perlindungan.</strong> Setiap temuan disertai alasannya, supaya bisa Anda nilai sendiri.</p></div>
+  </div></section>
+
+  <section><div class="wrap">
+    <h2>Berhati-hati sejak awal</h2>
+    <p class="intro">Pembersih yang salah hapus lebih buruk daripada disk yang penuh. Jadi, aturan ini berlaku di seluruh aplikasi.</p>
+    <ul class="rules">
+      <li><b>Masuk Tempat Sampah dulu</b><span>Penghapusan permanen hanya untuk isi Tempat Sampah dan cache sistem yang Anda pilih sendiri.</span></li>
+      <li><b>Data penting terkunci</b><span>Keychain, kunci SSH, folder cloud, dan isi pustaka Foto tidak bisa dibuang lewat Sapu.</span></li>
+      <li><b>Diperiksa dua kali</b><span>Setiap berkas dicek ulang tepat sebelum dibuang, termasuk isi duplikat.</span></li>
+      <li><b>Tanpa pelacakan</b><span>Sapu hanya memakai internet saat Anda meminta pemeriksaan atau pemasangan pembaruan aplikasi.</span></li>
+      <li><b>Ada catatannya</b><span>Semua yang dibuang tercatat di Mac Anda.</span></li>
+    </ul>
+  </div></section>
+
+  <section id="pasang"><div class="wrap">
+    <h2>Pasang dari kode sumber</h2>
+    <p class="intro">Anda memerlukan <a href="https://rustup.rs">Rust</a> dan Xcode Command Line Tools di macOS 11 atau lebih baru.</p>
+<pre><code>git clone https://github.com/ptkrisnaanggara/Sapu.git
+cd Sapu
+./scripts/bundle-macos.sh   <i># membuat dist/Sapu.app</i></code></pre>
+    <p class="intro" style="margin-bottom:16px">Ingin mencoba tanpa menyentuh berkas asli? Buat Mac tiruan:</p>
+<pre><code>cargo run -p sapu-core --example fake_mac -- /tmp/fake
+SAPU_ROOT=/tmp/fake cargo run</code></pre>
+    <p class="note">Sapu masih versi awal dan belum dinotarisasi Apple. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya cadangan.</p>
+    <p class="note">Menemukan masalah? <a href="https://github.com/ptkrisnaanggara/Sapu/issues">Laporkan di GitHub</a>.</p>
+  </div></section>
+</main>
+
+<footer><div class="wrap">Dibuat oleh Krisna Anggara. Lisensi <a href="https://github.com/ptkrisnaanggara/Sapu/blob/main/LICENSE">MIT</a>. Sapu proyek mandiri dan tidak berafiliasi dengan MacPaw atau Apple.</div></footer>
+</body>
+</html>

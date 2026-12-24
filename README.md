@@ -3,6 +3,18 @@
 Pembersih dan perawat Mac, ditulis dengan Rust. Terinspirasi dari kategori fitur CleanMyMac,
 tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 
+**[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)**
+
+![Peta Disk: ukuran tiap folder dan daftar yang bisa dicentang](docs/img/peta.png)
+
+| Perawatan Cerdas | Duplikat |
+|---|---|
+| ![Perawatan Cerdas](docs/img/perawatan.png) | ![Duplikat](docs/img/duplikat.png) |
+| **Aplikasi** | **Perlindungan** |
+| ![Aplikasi](docs/img/aplikasi.png) | ![Perlindungan](docs/img/perlindungan.png) |
+
+Gambar memakai data contoh.
+
 ## Menjalankan di Mac
 
 ```sh
@@ -80,6 +92,7 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 
 - `crates/core`: mesin pemindaian dan pembersihan, tanpa UI
 - `crates/app`: aplikasi egui dan baris perintah
+- `docs`: situs GitHub Pages
 
 Uji: `cargo test`
 
