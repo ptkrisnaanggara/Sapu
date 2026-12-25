@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 [ "$(uname)" = Darwin ] || { echo "Jalankan skrip ini di macOS." >&2; exit 1; }
 app=dist/Sapu.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp LICENSE crates/app/assets/Inter-LICENSE.txt "$app/Contents/Resources/"
+cp LICENSE crates/app/assets/Inter-LICENSE.txt crates/app/assets/Sapu.icns "$app/Contents/Resources/"
 if [ "${SAPU_UNIVERSAL:-}" = 1 ]; then
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   cargo build --release -p sapu --target aarch64-apple-darwin --target x86_64-apple-darwin
@@ -22,6 +22,9 @@ cat > "$app/Contents/Info.plist" <<'P'
   <key>CFBundleIdentifier</key><string>id.sapu.app</string>
   <key>CFBundleName</key><string>Sapu</string>
   <key>CFBundleExecutable</key><string>Sapu</string>
+  <key>CFBundleIconFile</key><string>Sapu</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key><array><string>en</string><string>id</string></array>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
   <key>CFBundleVersion</key><string>1</string>

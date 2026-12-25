@@ -1,6 +1,9 @@
-//! Visual language: one gradient, accent and icon per section, glass cards, and a round main button.
+//! Visual language after macOS 27: sidebar and toolbar reach the window edges, coloured sidebar icons, one
+//! corner radius, and glass with a dark edge and a bright rim. Each section keeps its own gradient and accent.
 
 use crate::motion::{self, Stage};
+use crate::scene::Object;
+use sapu_core::lang::t;
 use eframe::egui::{
     self, Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Layout, Margin, Mesh, Painter, Pos2,
     Rect, Response, RichText, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2,
@@ -11,7 +14,20 @@ pub const PANEL: Color32 = Color32::from_rgb(38, 32, 62);
 pub const GOOD: Color32 = Color32::from_rgb(158, 240, 196);
 pub const WARN: Color32 = Color32::from_rgb(255, 214, 130);
 pub const BAD: Color32 = Color32::from_rgb(255, 178, 172);
-const SOFT: Color32 = Color32::from_rgb(214, 212, 232);
+const SOFT: Color32 = Color32::from_rgb(218, 216, 234);
+const RADIUS: u8 = 12;
+
+/// Bubbles in the disk map: deep enough for white text.
+pub const MAP: [Color32; 6] = [
+    Color32::from_rgb(134, 88, 240), Color32::from_rgb(44, 124, 236), Color32::from_rgb(220, 70, 156),
+    Color32::from_rgb(12, 152, 160), Color32::from_rgb(232, 116, 44), Color32::from_rgb(40, 160, 96),
+];
+
+/// Tells the parts of a whole apart, in bars and beside their names.
+pub const HUES: [Color32; 6] = [
+    Color32::from_rgb(116, 200, 255), Color32::from_rgb(255, 176, 122), Color32::from_rgb(142, 232, 176),
+    Color32::from_rgb(246, 152, 214), Color32::from_rgb(255, 220, 122), Color32::from_rgb(186, 166, 255),
+];
 
 pub fn glass(alpha: u8) -> Color32 {
     Color32::from_white_alpha(alpha)
@@ -29,7 +45,7 @@ pub struct Skin {
 
 impl View {
     pub fn skin(self) -> Skin {
-        let (t, b, a) = match self {
+        let (top, bottom, a) = match self {
             View::Care => ([112, 44, 150], [30, 20, 78], [190, 48, 148]),
             View::Cleanup => ([22, 104, 84], [12, 36, 58], [16, 128, 92]),
             View::Protection => ([150, 42, 88], [44, 16, 62], [204, 46, 88]),
@@ -41,7 +57,35 @@ impl View {
             View::Status => ([62, 84, 118], [20, 26, 50], [70, 100, 150]),
         };
         let c = |v: [u8; 3]| Color32::from_rgb(v[0], v[1], v[2]);
-        Skin { top: c(t), bottom: c(b), accent: c(a) }
+        Skin { top: c(top), bottom: c(bottom), accent: c(a) }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            View::Care => t("Perawatan Cerdas", "Smart Care"),
+            View::Cleanup => t("Pembersihan", "Cleanup"),
+            View::Protection => t("Perlindungan", "Protection"),
+            View::Performance => t("Performa", "Performance"),
+            View::Apps => t("Aplikasi", "Applications"),
+            View::Clutter => t("Berkas Saya", "My Files"),
+            View::Lens => t("Peta Disk", "Disk Map"),
+            View::Cloud => "Cloud",
+            View::Status => t("Kondisi Mac", "Mac Status"),
+        }
+    }
+
+    pub fn object(self) -> Object {
+        match self {
+            View::Care => Object::Broom,
+            View::Cleanup => Object::Bin,
+            View::Protection => Object::Shield,
+            View::Performance => Object::Bolt,
+            View::Apps => Object::Tiles,
+            View::Clutter => Object::Folder,
+            View::Lens => Object::Bubbles,
+            View::Cloud => Object::Cloud,
+            View::Status => Object::Gauge,
+        }
     }
 }
 
@@ -79,7 +123,7 @@ pub fn theme(ctx: &egui::Context) {
             .map(|(t, size)| (t, FontId::proportional(size))).into();
         s.spacing.item_spacing = vec2(8.0, 7.0);
         s.spacing.button_padding = vec2(13.0, 6.0);
-        s.spacing.interact_size.y = 26.0;
+        s.spacing.interact_size.y = 28.0;
         s.spacing.icon_width = 18.0;
         let v = &mut s.visuals;
         v.panel_fill = Color32::TRANSPARENT;
@@ -117,72 +161,283 @@ pub fn primary(ui: &mut Ui, enabled: bool, text: &str) -> bool {
     ui.add_enabled(enabled, egui::Button::new(text).fill(Color32::from_rgb(244, 241, 255))).clicked()
 }
 
-pub fn card(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    Frame::new().fill(glass(20)).stroke(Stroke::new(1.0, glass(26))).corner_radius(13).inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
+/// Glass slab: shadow below, dark outer edge, bright rim, and light caught by the top edge.
+fn slab(rect: Rect, light: u8) -> Shape {
+    let corner = CornerRadius::same(RADIUS);
+    let (l, r) = (rect.left() + RADIUS as f32, rect.right() - RADIUS as f32);
+    let mut shine = Mesh::default();
+    for (x, a) in [(l, 0), (l + (r - l) * 0.3, 170), (r, 0)] {
+        shine.colored_vertex(pos2(x, rect.top() + 0.5), glass(a));
+        shine.colored_vertex(pos2(x, rect.top() + 2.0), glass(a / 4));
+    }
+    for k in [0, 2] {
+        shine.add_triangle(k, k + 1, k + 2);
+        shine.add_triangle(k + 1, k + 2, k + 3);
+    }
+    // Lighter towards the top, as if lit from above.
+    let upper = rect.with_max_y(rect.top() + (rect.height() * 0.5).min(70.0));
+    let mut sheen = Mesh::default();
+    let soft = 60.0f32.min((r - l) / 2.0);
+    for (x, a) in [(l, 0), (l + soft, 18), (r - soft, 18), (r, 0)] {
+        sheen.colored_vertex(pos2(x, upper.top() + 1.0), glass(a));
+        sheen.colored_vertex(pos2(x, upper.bottom()), Color32::TRANSPARENT);
+    }
+    for k in [0, 2, 4] {
+        sheen.add_triangle(k, k + 1, k + 2);
+        sheen.add_triangle(k + 1, k + 2, k + 3);
+    }
+    Shape::Vec(vec![
+        egui::Shadow { offset: [0, 7], blur: 20, spread: 0, color: Color32::from_black_alpha(62) }.as_shape(rect, corner).into(),
+        Shape::rect_filled(rect, corner, glass(light)),
+        Shape::mesh(sheen),
+        Shape::rect_stroke(rect, corner, Stroke::new(1.0, Color32::from_black_alpha(70)), egui::StrokeKind::Outside),
+        Shape::rect_stroke(rect, corner, Stroke::new(1.0, glass(42)), egui::StrokeKind::Inside),
+        Shape::mesh(shine),
+    ])
+}
+
+pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    card_of(ui, Margin::symmetric(16, 12), add).0
+}
+
+/// A card whose whole surface reacts to the pointer; returns its area too.
+pub fn card_of<R>(ui: &mut Ui, margin: Margin, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
+    let below = ui.painter().add(Shape::Noop);
+    let out = Frame::new().inner_margin(margin).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        add(ui);
+        add(ui)
     });
+    let rect = out.response.rect;
+    let hot = ui.ctx().animate_bool(out.response.id.with("kartu"), ui.rect_contains_pointer(rect));
+    ui.painter().set(below, slab(rect, 30 + (14.0 * hot) as u8));
+    (out.inner, rect)
+}
+
+/// Text cut off with an ellipsis so it never leaves `width`.
+pub fn fitted(ui: &Ui, text: &str, font: FontId, color: Color32, width: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
+    ui.painter().layout_job(job)
+}
+
+pub fn badge(ui: &mut Ui, text: &str, color: Color32) {
+    Frame::new().fill(color.gamma_multiply(0.18)).corner_radius(7).inner_margin(Margin::symmetric(8, 2)).show(ui, |ui| {
+        ui.label(RichText::new(text).color(color).size(11.5));
+    });
+}
+
+/// Coloured square with a white section icon, as in the sidebar.
+pub fn chip(p: &Painter, view: View, c: Pos2, side: f32) {
+    let a = view.skin().accent;
+    let rect = Rect::from_center_size(c, Vec2::splat(side));
+    let round = side * 0.27;
+    p.rect_filled(rect.translate(vec2(0.0, 1.5)), round, Color32::from_black_alpha(60));
+    p.rect_filled(rect, round, a);
+    p.rect_filled(rect.with_max_y(rect.center().y), CornerRadius { sw: 0, se: 0, ..CornerRadius::same(round as u8) }, glass(26));
+    p.rect_stroke(rect, round, Stroke::new(1.0, glass(70)), egui::StrokeKind::Inside);
+    icon(p, view, c, side * 0.27, Color32::WHITE, side * 0.058);
+}
+
+/// Rounded tile with the first letter, for apps without a readable icon.
+pub fn letter(p: &Painter, name: &str, c: Pos2, side: f32) {
+    let hue = MAP[name.bytes().map(usize::from).sum::<usize>() % MAP.len()];
+    let rect = Rect::from_center_size(c, Vec2::splat(side));
+    p.rect_filled(rect.translate(vec2(0.0, 1.5)), side * 0.24, Color32::from_black_alpha(60));
+    p.rect_filled(rect, side * 0.24, blend(hue, Color32::BLACK, 0.12));
+    p.rect_stroke(rect, side * 0.24, Stroke::new(1.0, glass(80)), egui::StrokeKind::Inside);
+    let first = name.chars().next().unwrap_or('?').to_uppercase().to_string();
+    p.text(c, egui::Align2::CENTER_CENTER, first, FontId::new(side * 0.46, bold_family()), Color32::WHITE);
+}
+
+/// Small document or folder.
+pub fn file_glyph(ui: &mut Ui, folder: bool) {
+    let (r, _) = ui.allocate_exact_size(vec2(18.0, 20.0), Sense::hover());
+    let (p, c) = (ui.painter(), r.center());
+    if folder {
+        let body = Rect::from_center_size(c + vec2(0.0, 1.0), vec2(17.0, 12.0));
+        p.rect_filled(Rect::from_min_size(body.min - vec2(0.0, 2.5), vec2(8.0, 6.0)), 2.0, HUES[0].gamma_multiply(0.75));
+        p.rect_filled(body, 2.5, HUES[0]);
+    } else {
+        let body = Rect::from_center_size(c, vec2(13.0, 16.0));
+        p.rect_filled(body, 2.5, Color32::from_rgb(236, 234, 246));
+        for y in [-3.0, 0.5, 4.0] {
+            p.hline(body.left() + 3.0..=body.right() - 3.0, c.y + y, Stroke::new(1.2, Color32::from_rgb(150, 144, 178)));
+        }
+    }
+}
+
+/// Proportions of a whole in one bar.
+pub fn share_bar(ui: &mut Ui, parts: &[u64], height: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let total = parts.iter().sum::<u64>().max(1) as f32;
+    let grown = Stage::get(ui.ctx()).enter(0.1);
+    ui.painter().rect_filled(r, height / 2.0, Color32::from_black_alpha(60));
+    let mut x = r.left();
+    for (i, s) in parts.iter().enumerate() {
+        let w = (*s as f32 / total * r.width() * grown).max(0.0);
+        let part = Rect::from_min_size(pos2(x, r.top()), vec2((w - 2.0).max(0.0), height));
+        if part.width() > 0.5 {
+            ui.painter().rect_filled(part, (height / 2.0).min(part.width() / 2.0), HUES[i % HUES.len()]);
+        }
+        x += w;
+    }
+}
+
+pub fn bar(ui: &mut Ui, fraction: f32, color: Color32, height: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let f = fraction.clamp(0.0, 1.0) * Stage::get(ui.ctx()).enter(0.1);
+    ui.painter().rect_filled(r, height / 2.0, Color32::from_black_alpha(60));
+    ui.painter().rect_filled(r.with_max_x(r.left() + (r.width() * f).max(height)), height / 2.0, color);
+}
+
+/// Ring gauge with its value in the middle.
+pub fn ring(p: &Painter, c: Pos2, r: f32, width: f32, fraction: f32, color: Color32, text: &str) {
+    p.circle_stroke(c, r, Stroke::new(width, Color32::from_black_alpha(80)));
+    p.circle_stroke(c, r, Stroke::new(width, glass(26)));
+    let f = fraction.clamp(0.0, 1.0);
+    let color = if f > 0.9 { BAD } else { color };
+    if f > 0.005 {
+        let (from, to) = (-TAU / 4.0, -TAU / 4.0 + TAU * f);
+        p.add(Shape::line(arc(c, r, from, to), Stroke::new(width, color)));
+        for a in [from, to] {
+            p.circle_filled(c + Vec2::angled(a) * r, width / 2.0, color);
+        }
+    }
+    p.text(c, egui::Align2::CENTER_CENTER, text, FontId::new(r * 0.52, bold_family()), Color32::WHITE);
+}
+
+/// CPU, RAM and disk at the foot of the sidebar.
+pub fn gauges(ui: &mut Ui, values: [(&str, f32, Color32); 3], caption: &str) -> bool {
+    let ((), rect) = card_of(ui, Margin { left: 6, right: 6, top: 12, bottom: 10 }, |ui| {
+        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::hover());
+        for (i, (name, f, color)) in values.into_iter().enumerate() {
+            let c = pos2(area.left() + area.width() * (i as f32 + 0.5) / 3.0, area.top() + 23.0);
+            let f = ui.ctx().animate_value_with_time(ui.scope_id().with(("cincin", i)), f, 0.6);
+            ring(ui.painter(), c, 20.0, 5.0, f, color, &format!("{:.0}%", f * 100.0));
+            ui.painter().text(pos2(c.x, area.bottom()), egui::Align2::CENTER_BOTTOM, name, FontId::proportional(11.5), SOFT);
+        }
+        ui.vertical_centered(|ui| ui.label(muted(caption)));
+    });
+    let resp = ui.interact(rect, ui.scope_id().with("ukuran"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, View::Status.name()));
+    resp.clicked()
+}
+
+/// Speaker, crossed out while muted.
+pub fn speaker(ui: &mut Ui, on: bool) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(32.0, 28.0), Sense::click());
+    let name = t("Efek suara", "Sound effects");
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, name));
+    let (p, c) = (ui.painter(), r.center() - vec2(3.0, 0.0));
+    if resp.hovered() || resp.has_focus() {
+        p.rect_filled(r, 8.0, glass(34));
+    }
+    let color = if on { Color32::WHITE } else { SOFT };
+    p.add(Shape::convex_polygon(vec![c + vec2(-7.0, -2.6), c + vec2(-3.5, -2.6), c + vec2(1.0, -6.5), c + vec2(1.0, 6.5), c + vec2(-3.5, 2.6), c + vec2(-7.0, 2.6)], color, Stroke::NONE));
+    let s = Stroke::new(1.6, color);
+    if on {
+        p.add(Shape::line(arc(c, 5.0, -0.8, 0.8), s));
+        p.add(Shape::line(arc(c, 9.0, -0.8, 0.8), s));
+    } else {
+        p.line_segment([c + vec2(4.5, -3.5), c + vec2(11.0, 3.5)], s);
+        p.line_segment([c + vec2(4.5, 3.5), c + vec2(11.0, -3.5)], s);
+    }
+    resp.on_hover_text(name).clicked()
+}
+
+/// Small borderless button that shows a file in Finder.
+pub fn reveal_button(ui: &mut Ui) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(26.0, 22.0), Sense::click());
+    let name = t("Tampilkan di Finder", "Show in Finder");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let hot = resp.hovered() || resp.has_focus();
+    if hot {
+        ui.painter().rect_filled(r, 7.0, glass(44));
+    }
+    let (c, s) = (r.center() - vec2(1.0, 1.0), Stroke::new(1.6, if hot { Color32::WHITE } else { SOFT }));
+    ui.painter().circle_stroke(c, 4.8, s);
+    ui.painter().line_segment([c + vec2(3.5, 3.5), c + vec2(7.0, 7.0)], s);
+    resp.on_hover_text(name).clicked()
+}
+
+/// Arrow that turns down when open.
+pub fn chevron(ui: &mut Ui, open: f32) {
+    let (r, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
+    let turn = egui::emath::Rot2::from_angle(open * TAU / 4.0);
+    let pts = [vec2(-2.2, -4.5), vec2(2.4, 0.0), vec2(-2.2, 4.5)].map(|v| r.center() + turn * v);
+    ui.painter().add(Shape::line(pts.to_vec(), Stroke::new(1.8, SOFT)));
+}
+
+/// Shaded sphere for the disk map.
+pub fn sphere(p: &Painter, c: Pos2, r: f32, color: Color32, hot: f32) {
+    glow(p, c + vec2(0.0, r * 0.16), r * 1.16, Color32::from_black_alpha(110));
+    disc(p, c, c - vec2(r * 0.34, r * 0.42), r, blend(color, Color32::WHITE, 0.42 + 0.14 * hot), blend(color, Color32::BLACK, 0.42 - 0.16 * hot));
+    // Light bouncing back from below, and a soft window reflection.
+    p.add(Shape::line(arc(c, r * 0.93, TAU * 0.08, TAU * 0.32), Stroke::new((r * 0.05).max(1.0), glass(44))));
+    glow(p, c - vec2(r * 0.36, r * 0.52), r * 0.34, glass(120));
+    p.circle_stroke(c, r, Stroke::new(1.0 + 1.5 * hot, blend(color, Color32::WHITE, 0.45).gamma_multiply(0.8)));
 }
 
 /// A row with flexible content on the left and fixed content on the right.
 pub fn row(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            right(ui);
-            ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(false), |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                left(ui);
-            });
+    let height = ui.spacing().interact_size.y;
+    row_of(ui, height, left, right);
+}
+
+/// A row whose content is centred on the given height.
+pub fn row_of(ui: &mut Ui, height: f32, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), height), Layout::right_to_left(Align::Center), |ui| {
+        right(ui);
+        ui.with_layout(Layout::left_to_right(Align::Center).with_main_wrap(false), |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+            left(ui);
         });
     });
 }
 
-pub fn header(ui: &mut Ui, title: &str, detail: &str) {
-    ui.label(RichText::new(title).size(25.0).bold());
-    ui.label(muted(detail));
-    ui.add_space(8.0);
+/// Two centred lines beside a picture. A plain vertical layout would start at the top of the row.
+pub fn two_lines(ui: &mut Ui, first: impl FnOnce(&mut Ui), second: RichText) {
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 38.0), Layout::top_down(Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.y = 1.0;
+        ui.spacing_mut().interact_size.y = 20.0;
+        first(ui);
+        ui.add(egui::Label::new(second).truncate());
+    });
 }
 
-/// Header with the section's object, for pages that show content straight away.
-pub fn header_with_object(ui: &mut Ui, view: View, title: &str, detail: &str) {
-    ui.horizontal(|ui| {
-        let (r, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
-        motion::object(ui, view, r.expand(12.0));
-        ui.add_space(8.0);
-        ui.vertical(|ui| {
-            ui.add_space(22.0);
-            header(ui, title, detail);
-        });
+/// Opens a page of results: 3D object, one large figure, and whatever `more` adds below it.
+pub fn summary(ui: &mut Ui, view: View, object: Object, figure: &str, detail: &str, more: impl FnOnce(&mut Ui)) {
+    let (at, rect) = card_of(ui, Margin { left: 22, right: 22, top: 20, bottom: 20 }, |ui| {
+        let mut area = ui.available_rect_before_wrap();
+        area.min.x += 150.0;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+            ui.set_min_height(92.0);
+            ui.label(RichText::new(figure).size(32.0).bold());
+            ui.label(RichText::new(detail).size(13.5).color(SOFT));
+            ui.add_space(6.0);
+            more(ui);
+        }).response.rect
     });
+    let c = pos2(rect.left() + 88.0, at.center().y);
+    glow(ui.painter(), c, 92.0, blend(view.skin().accent, Color32::WHITE, 0.2).gamma_multiply(0.75));
+    motion::object(ui, view, object, Rect::from_center_size(c, Vec2::splat(168.0)));
+    ui.add_space(4.0);
 }
 
 /// Segmented control.
 pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, all: &[(T, &str)]) {
-    Frame::new().fill(Color32::from_black_alpha(50)).corner_radius(11).inner_margin(4).show(ui, |ui| {
+    Frame::new().fill(Color32::from_black_alpha(64)).corner_radius(10).inner_margin(3).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            for (t, name) in all {
-                let on = *current == *t;
+            for (item, name) in all {
+                let on = *current == *item;
                 let text = RichText::new(*name).color(if on { Color32::WHITE } else { SOFT });
                 let b = egui::Button::new(text).fill(if on { glass(52) } else { Color32::TRANSPARENT }).stroke(Stroke::NONE);
                 if ui.add(b).clicked() {
-                    *current = *t;
+                    *current = *item;
                 }
             }
         });
-    });
-    ui.add_space(8.0);
-}
-
-pub fn meter(ui: &mut Ui, title: &str, value: String, detail: String, fraction: f32) {
-    card(ui, |ui| {
-        row(ui, |ui| { ui.label(title); }, |ui| { ui.label(RichText::new(value).size(17.0).bold()); });
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 7.0), Sense::hover());
-        ui.painter().rect_filled(r, 3.5, glass(36));
-        let mut f = r;
-        f.set_width(r.width() * fraction.clamp(0.0, 1.0));
-        ui.painter().rect_filled(f, 3.5, if fraction > 0.9 { BAD } else { GOOD });
-        ui.label(muted(detail));
     });
 }
 
@@ -208,7 +463,7 @@ pub fn background(ctx: &egui::Context, p: &Painter, rect: Rect, skin: &Skin) {
 }
 
 /// Light that fades to nothing at `radius`.
-fn glow(p: &Painter, c: Pos2, radius: f32, color: Color32) {
+pub fn glow(p: &Painter, c: Pos2, radius: f32, color: Color32) {
     disc(p, c, c, radius, color, Color32::TRANSPARENT);
 }
 
@@ -244,8 +499,8 @@ fn arc(c: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
 }
 
 /// The section's 3D object on a pool of light, or the flat emblem where 3D is unavailable.
-fn emblem(ui: &Ui, view: View, c: Pos2, r: f32, spin: Option<f32>) {
-    if Stage::get(ui.ctx()).scene.is_none() {
+fn emblem(ui: &Ui, view: View, object: Object, c: Pos2, r: f32, spin: Option<f32>) {
+    if !Stage::get(ui.ctx()).solid() {
         return orb(ui, view, c, r, spin);
     }
     let (p, a) = (ui.painter(), view.skin().accent);
@@ -255,7 +510,7 @@ fn emblem(ui: &Ui, view: View, c: Pos2, r: f32, spin: Option<f32>) {
             p.add(Shape::line(arc(c, r * k, from, from + len), Stroke::new(2.5, glass(alpha))));
         }
     }
-    motion::object(ui, view, Rect::from_center_size(c, Vec2::splat(r * 4.3)));
+    motion::object(ui, view, object, Rect::from_center_size(c, Vec2::splat(r * 4.3)));
 }
 
 /// Glossy sphere carrying the section's icon. `spin` turns the rings while working.
@@ -278,13 +533,13 @@ fn orb(ui: &Ui, view: View, c: Pos2, r: f32, spin: Option<f32>) {
 }
 
 /// Full-page introduction or progress display.
-pub fn hero(ui: &mut Ui, view: View, title: &str, detail: &str, spin: Option<f32>) {
+pub fn hero(ui: &mut Ui, view: View, object: Object, title: &str, detail: &str, spin: Option<f32>) {
     let space = ui.available_height();
     let r = (space * 0.19).clamp(44.0, 96.0);
     ui.vertical_centered(|ui| {
         ui.add_space((space * 0.5 - r * 2.2 - 20.0).max(4.0));
         let (area, _) = ui.allocate_exact_size(vec2(r * 3.4, r * 3.4), Sense::hover());
-        emblem(ui, view, area.center(), r, spin);
+        emblem(ui, view, object, area.center(), r, spin);
         ui.add_space(8.0);
         ui.label(RichText::new(title).size(30.0).bold());
         ui.scope(|ui| {
@@ -328,18 +583,18 @@ pub fn round_button(ui: &mut Ui, c: Pos2, view: View, label: &str, sub: &str, en
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Sidebar entry with icon.
-pub fn nav_item(ui: &mut Ui, view: View, name: &str, on: bool) -> bool {
+/// Sidebar entry with its coloured icon.
+pub fn nav_item(ui: &mut Ui, view: View, on: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, name));
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, view.name()));
     let hot = resp.hovered() || resp.has_focus();
     if on || hot {
-        ui.painter().rect_filled(rect, 9.0, glass(if on { 44 } else { 20 }));
+        ui.painter().rect_filled(rect, 9.0, glass(if on { 52 } else { 22 }));
     }
-    let color = if on || hot { Color32::WHITE } else { SOFT };
-    icon(ui.painter(), view, pos2(rect.left() + 22.0, rect.center().y), 8.0, color, 1.5);
+    chip(ui.painter(), view, pos2(rect.left() + 20.0, rect.center().y), 24.0);
     let family = if on { bold_family() } else { FontFamily::Proportional };
-    ui.painter().text(pos2(rect.left() + 42.0, rect.center().y), egui::Align2::LEFT_CENTER, name, FontId::new(13.5, family), color);
+    let color = if on || hot { Color32::WHITE } else { SOFT };
+    ui.painter().text(pos2(rect.left() + 42.0, rect.center().y), egui::Align2::LEFT_CENTER, view.name(), FontId::new(13.5, family), color);
     resp.clicked()
 }
 
@@ -380,10 +635,9 @@ pub fn icon(p: &Painter, view: View, c: Pos2, half: f32, color: Color32, width: 
             open(&[(-0.95, -0.1), (0.95, -0.1)]);
         }
         View::Lens => {
-            boxed(-0.9, -0.9, 0.9, 0.9);
-            open(&[(0.1, -0.9), (0.1, 0.9)]);
-            open(&[(0.1, 0.05), (0.9, 0.05)]);
-            open(&[(0.5, 0.05), (0.5, 0.9)]);
+            for (x, y, r) in [(-0.3, 0.12, 0.62), (0.62, -0.5, 0.36), (0.68, 0.58, 0.24)] {
+                p.circle_stroke(at(x, y), r * half, stroke);
+            }
         }
         View::Cloud => {
             let mut pts = arc(at(-0.52, 0.22), half * 0.42, TAU * 0.25, TAU * 0.68);

@@ -1,5 +1,7 @@
 //! Heuristic audit of the places Mac malware uses to persist. Not an antivirus.
 
+use crate::lang::t;
+use crate::tf;
 use crate::fsutil::{size_of, user_files};
 use crate::performance::{Agent, agents, require_mac, run};
 use crate::{Env, Group, Progress, Removal, Safety};
@@ -17,30 +19,30 @@ fn reasons(a: &Agent) -> Vec<&'static str> {
     let prog = a.args.first().map(|s| s.to_lowercase()).unwrap_or_default();
     let mut r = vec![];
     if FAMILIES.iter().any(|f| hay.contains(f)) {
-        r.push("nama cocok dengan adware yang dikenal");
+        r.push(t("nama cocok dengan adware yang dikenal", "name matches known adware"));
     }
     if ["/tmp/", "/private/tmp/", "/var/tmp/", "/users/shared/"].iter().any(|d| prog.starts_with(d)) {
-        r.push("berjalan dari folder sementara/bersama");
+        r.push(t("berjalan dari folder sementara/bersama", "runs from a temporary/shared folder"));
     }
     let fetches = cmd.contains("curl ") || cmd.contains("wget ");
     let executes = ["| sh", "|sh", "| bash", "|bash", "eval", "python", "osascript"].iter().any(|x| cmd.contains(x));
     if fetches && executes {
-        r.push("mengunduh lalu menjalankan skrip");
+        r.push(t("mengunduh lalu menjalankan skrip", "downloads and then runs a script"));
     }
     if cmd.contains("base64 -d") || cmd.contains("base64 --decode") {
-        r.push("menjalankan perintah tersamar (base64)");
+        r.push(t("menjalankan perintah tersamar (base64)", "runs a disguised command (base64)"));
     }
     if a.label.to_lowercase().starts_with("com.apple.") {
         // Apple's own jobs live under /System/Library, which is not scanned.
-        r.push("mengaku sebagai komponen Apple");
+        r.push(t("mengaku sebagai komponen Apple", "claims to be an Apple component"));
     }
     r
 }
 
 pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Memeriksa item yang berjalan otomatis");
-    let mut mine = Group::new("Item mencurigakan", "Cocok dengan pola malware, tetapi belum tentu berbahaya. Periksa alasannya.", Safety::Review);
-    let mut system = Group::new("Item sistem mencurigakan", "Perlu hak admin; tinjau secara manual.", Safety::Review);
+    p.set_stage(t("Memeriksa item yang berjalan otomatis", "Checking items that start automatically"));
+    let mut mine = Group::new(t("Item mencurigakan", "Suspicious items"), t("Cocok dengan pola malware, tetapi belum tentu berbahaya. Periksa alasannya.", "Matches malware patterns, but is not necessarily harmful. Check the reason."), Safety::Review);
+    let mut system = Group::new(t("Item sistem mencurigakan", "Suspicious system items"), t("Perlu hak admin; tinjau secara manual.", "Needs admin rights; review manually."), Safety::Review);
     system.removal = Removal::ReadOnly;
     for a in agents(env) {
         let why = reasons(&a);
@@ -51,11 +53,11 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
         }
     }
 
-    p.set_stage("Memeriksa unduhan");
-    let mut files = Group::new("Berkas terdeteksi", "Berisi tanda tangan yang dikenal.", Safety::Review);
+    p.set_stage(t("Memeriksa unduhan", "Checking downloads"));
+    let mut files = Group::new(t("Berkas terdeteksi", "Detected files"), t("Berisi tanda tangan yang dikenal.", "Contains a known signature."), Safety::Review);
     user_files(&env.home.join("Downloads"), p, &mut |path, m| {
         if m.len() < 1024 && std::fs::read(&path).is_ok_and(|b| b.starts_with(EICAR.as_bytes())) {
-            files.push(path, m.len(), "berkas uji EICAR (tidak berbahaya)");
+            files.push(path, m.len(), t("berkas uji EICAR (tidak berbahaya)", "EICAR test file (harmless)"));
         }
     });
     [mine, system, files].into_iter().filter(|g| !g.items.is_empty()).collect()
@@ -77,14 +79,14 @@ pub fn service_title(s: &str) -> &str {
         "Reminders" => "Pengingat",
         "Photos" => "Foto",
         "AppleEvents" => "Otomatisasi",
-        "SystemPolicyDesktopFolder" => "Folder Desktop",
-        "SystemPolicyDocumentsFolder" => "Folder Documents",
-        "SystemPolicyDownloadsFolder" => "Folder Downloads",
-        "SystemPolicyNetworkVolumes" => "Volume jaringan",
-        "SystemPolicyRemovableVolumes" => "Volume eksternal",
+        "SystemPolicyDesktopFolder" => t("Folder Desktop", "Desktop folder"),
+        "SystemPolicyDocumentsFolder" => t("Folder Documents", "Documents folder"),
+        "SystemPolicyDownloadsFolder" => t("Folder Downloads", "Downloads folder"),
+        "SystemPolicyNetworkVolumes" => t("Volume jaringan", "Network volumes"),
+        "SystemPolicyRemovableVolumes" => t("Volume eksternal", "External volumes"),
         "BluetoothAlways" => "Bluetooth",
         "Ubiquity" => "iCloud",
-        "MediaLibrary" => "Pustaka media",
+        "MediaLibrary" => t("Pustaka media", "Media library"),
         other => other,
     }
 }
@@ -108,7 +110,7 @@ pub fn permissions(env: &Env) -> Result<Vec<Permission>, String> {
     let db = env.lib("Application Support/com.apple.TCC/TCC.db");
     run("/usr/bin/sqlite3", &["-readonly", &db.to_string_lossy(), "SELECT service, client, auth_value FROM access ORDER BY client, service"])
         .map(|o| parse_permissions(&o))
-        .map_err(|e| format!("Beri Sapu izin Full Disk Access di System Settings › Privacy & Security. ({e})"))
+        .map_err(|e| tf!("Beri Sapu izin Full Disk Access di System Settings › Privacy & Security. ({e})", "Give Sapu Full Disk Access in System Settings › Privacy & Security. ({e})"))
 }
 
 /// Forgets a grant; the app has to ask again.

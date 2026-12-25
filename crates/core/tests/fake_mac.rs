@@ -421,3 +421,31 @@ fn heic_photos_match_their_originals() {
     let gs = clutter::similar_images(&m.env, &m.p);
     assert!(labels(&gs).contains(&"pantai-iphone.heic"), "{:?}", labels(&gs));
 }
+
+#[test]
+fn app_icons_are_read_and_broken_ones_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = dir.path().join("Contoh.app");
+    std::fs::create_dir_all(app.join("Contents/Resources")).unwrap();
+    std::fs::write(app.join("Contents/Info.plist"), br#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>id.contoh</string><key>CFBundleIconFile</key><string>Ikon</string></dict></plist>"#).unwrap();
+    let app = apps::read_app(&app).unwrap();
+    assert!(apps::icon(&app).is_none(), "tanpa berkas ikon");
+
+    let mut png = std::io::Cursor::new(vec![]);
+    image::RgbaImage::from_pixel(128, 128, image::Rgba([10, 200, 30, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let png = png.into_inner();
+    let mut icns = b"icns".to_vec();
+    icns.extend((png.len() as u32 + 24).to_be_bytes());
+    icns.extend(b"TOC \0\0\0\x08ic07");
+    icns.extend((png.len() as u32 + 8).to_be_bytes());
+    icns.extend(&png);
+    let file = app.path.join("Contents/Resources/Ikon.icns");
+    std::fs::write(&file, &icns).unwrap();
+    let (w, h, px) = apps::icon(&app).unwrap();
+    assert_eq!((w, h, &px[..4]), (128, 128, &[10, 200, 30, 255][..]));
+
+    for broken in [&icns[..40], b"icns", b"icns\0\0\0\0ic07\0\0\0\0", b"icns\0\0\0\0ic07\xff\xff\xff\xff"] {
+        std::fs::write(&file, broken).unwrap();
+        assert!(apps::icon(&app).is_none());
+    }
+}

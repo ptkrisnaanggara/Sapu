@@ -1,3 +1,4 @@
+use crate::lang::t;
 use crate::fsutil::{children, name, size_of};
 use crate::{Env, Group, Progress, Safety};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,7 @@ fn database(dir: &Path, file: &str) -> Vec<PathBuf> {
 }
 
 pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Jejak privasi");
+    p.set_stage(t("Jejak privasi", "Privacy traces"));
     let mut out = vec![];
     let mut add = |title: &str, detail: &str, process, files: Vec<PathBuf>| {
         let mut g = Group::new(title, detail, Safety::Review);
@@ -27,20 +28,20 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
     let from = |dirs: &[PathBuf], files: &[&str]| -> Vec<PathBuf> {
         dirs.iter().flat_map(|d| files.iter().flat_map(|f| database(d, f))).collect()
     };
-    let signout = "Menghapus ini membuat Anda keluar dari semua situs.";
-    add("Riwayat Chrome", "Riwayat jelajah dan situs teratas. Bookmark dan kata sandi tidak disentuh.", Some("Google Chrome"),
+    let signout = t("Menghapus ini membuat Anda keluar dari semua situs.", "Removing this signs you out of every website.");
+    add(t("Riwayat Chrome", "Chrome history"), t("Riwayat jelajah dan situs teratas. Bookmark dan kata sandi tidak disentuh.", "Browsing history and top sites. Bookmarks and passwords are not touched."), Some("Google Chrome"),
         from(&profiles, &["History", "Top Sites", "Visited Links"]));
-    add("Cookie Chrome", signout, Some("Google Chrome"),
+    add(t("Cookie Chrome", "Chrome cookies"), signout, Some("Google Chrome"),
         profiles.iter().flat_map(|d| [d.clone(), d.join("Network")]).flat_map(|d| database(&d, "Cookies")).collect());
 
     // Firefox keeps history and bookmarks in the same file, so history is left alone.
     let fox = children(&env.lib("Application Support/Firefox/Profiles"));
-    add("Cookie & isian formulir Firefox", "Riwayat tidak dihapus karena Firefox menyimpannya bersama bookmark.", Some("firefox"),
+    add(t("Cookie & isian formulir Firefox", "Firefox cookies & form entries"), t("Riwayat tidak dihapus karena Firefox menyimpannya bersama bookmark.", "History is kept because Firefox stores it together with bookmarks."), Some("firefox"),
         from(&fox, &["cookies.sqlite", "formhistory.sqlite"]));
 
-    add("Riwayat Safari", "Bookmark tidak disentuh. Dengan iCloud aktif, riwayat bisa tersinkron kembali.", Some("Safari"),
+    add(t("Riwayat Safari", "Safari history"), t("Bookmark tidak disentuh. Dengan iCloud aktif, riwayat bisa tersinkron kembali.", "Bookmarks are not touched. With iCloud on, history may sync back."), Some("Safari"),
         database(&env.lib("Safari"), "History.db"));
-    add("Daftar item terbaru", "Dokumen dan aplikasi yang baru dibuka.", None,
+    add(t("Daftar item terbaru", "Recent items"), t("Dokumen dan aplikasi yang baru dibuka.", "Recently opened documents and apps."), None,
         children(&env.lib("Application Support/com.apple.sharedfilelist")).into_iter()
             .filter(|f| name(f).contains("Recent")).collect());
     out

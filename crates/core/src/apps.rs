@@ -1,3 +1,4 @@
+use crate::lang::t;
 use crate::fsutil::{children, ext, name, size_of};
 use crate::{Env, Group, Progress, Safety};
 use rayon::prelude::*;
@@ -34,6 +35,32 @@ pub fn read_app(path: &Path) -> Option<App> {
     })
 }
 
+/// The app's icon as width, height and RGBA pixels. Reads the PNG images that `.icns` files have held
+/// since macOS 10.7; apps that keep their icon only in an asset catalogue give `None`.
+pub fn icon(app: &App) -> Option<(u32, u32, Vec<u8>)> {
+    let info = plist::Value::from_file(app.path.join("Contents/Info.plist")).ok()?;
+    let file = Path::new(info.as_dictionary()?.get("CFBundleIconFile")?.as_string()?).file_name()?.to_owned();
+    let path = app.path.join("Contents/Resources").join(file).with_extension("icns");
+    if path.metadata().ok()?.len() > 20_000_000 {
+        return None;
+    }
+    let data = std::fs::read(path).ok()?;
+    let mut rest = data.strip_prefix(b"icns")?.get(4..)?;
+    let mut best: Option<(usize, &[u8])> = None;
+    while let Some((head, _)) = rest.split_first_chunk::<8>() {
+        let len = u32::from_be_bytes(head[4..].try_into().unwrap()) as usize;
+        let body = rest.get(8..len)?;
+        // 128 pixels is ideal here; larger ones cost more to decode.
+        let rank = [&b"ic07"[..], b"ic12", b"ic13", b"ic08", b"ic14", b"ic09", b"ic10"].iter().position(|k| *k == &head[..4]);
+        if let Some(r) = rank && body.starts_with(b"\x89PNG") && best.is_none_or(|b| r < b.0) {
+            best = Some((r, body));
+        }
+        rest = &rest[len..];
+    }
+    let img = image::load_from_memory_with_format(best?.1, image::ImageFormat::Png).ok()?.thumbnail(128, 128).into_rgba8();
+    Some((img.width(), img.height(), img.into_raw()))
+}
+
 /// Every installed app, Apple's included; vendors sometimes nest them one folder deep.
 fn installed(env: &Env) -> Vec<App> {
     let mut out = vec![];
@@ -55,7 +82,7 @@ fn is_apple(id: &str) -> bool {
 
 /// Third-party apps with sizes, largest first.
 pub fn list(env: &Env, p: &Progress) -> Vec<App> {
-    p.set_stage("Membaca aplikasi");
+    p.set_stage(t("Membaca aplikasi", "Reading apps"));
     let mut v: Vec<App> = installed(env)
         .into_par_iter()
         .filter(|a| !is_apple(&a.id))
@@ -91,8 +118,8 @@ pub fn uninstall_plan(env: &Env, app: &App, p: &Progress) -> Vec<Group> {
     let mut bundle = Group::new("Aplikasi", "", Safety::Safe);
     bundle.push(app.path.clone(), size_of(&app.path, p), app.version.clone());
 
-    let mut files = Group::new("Berkas terkait", "Cocok persis dengan identitas aplikasi.", Safety::Safe);
-    let mut maybe = Group::new("Mungkin terkait", "Dicocokkan lewat nama atau dipakai bersama; periksa dahulu.", Safety::Review);
+    let mut files = Group::new(t("Berkas terkait", "Related files"), t("Cocok persis dengan identitas aplikasi.", "Exact match with the app's identity."), Safety::Safe);
+    let mut maybe = Group::new(t("Mungkin terkait", "Possibly related"), t("Dicocokkan lewat nama atau dipakai bersama; periksa dahulu.", "Matched by name or shared with others; check first."), Safety::Review);
     // A second copy or an unidentifiable app makes ownership ambiguous: remove the bundle only.
     let unique = !app.id.is_empty() && !others.iter().any(|a| a.id.eq_ignore_ascii_case(&app.id));
     if unique && !is_apple(&app.id) {
@@ -122,7 +149,7 @@ pub fn uninstall_plan(env: &Env, app: &App, p: &Progress) -> Vec<Group> {
 
 /// Files named after a bundle id whose vendor has no app installed any more.
 pub fn leftovers(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Sisa aplikasi");
+    p.set_stage(t("Sisa aplikasi", "App leftovers"));
     let vendor = |id: &str| id.to_lowercase().split('.').take(2).collect::<Vec<_>>().join(".");
     let vendors: std::collections::HashSet<_> = installed(env).iter().map(|a| vendor(&a.id)).collect();
     let mut found: std::collections::BTreeMap<String, Group> = Default::default();
@@ -141,7 +168,7 @@ pub fn leftovers(env: &Env, p: &Progress) -> Vec<Group> {
             let size = size_of(&f, p);
             found
                 .entry(key.to_lowercase())
-                .or_insert_with(|| Group::new(key, "Tidak ada aplikasi dari pembuat ini yang ditemukan. Alat baris perintah bisa saja masih memakainya.", Safety::Review))
+                .or_insert_with(|| Group::new(key, t("Tidak ada aplikasi dari pembuat ini yang ditemukan. Alat baris perintah bisa saja masih memakainya.", "No app from this developer was found. A command-line tool may still use it."), Safety::Review))
                 .push(f, size, *dir);
         }
     }
@@ -219,11 +246,11 @@ pub fn update_for(app: &App, r: Release) -> Option<Update> {
         return None;
     }
     let blocked = if app.key.is_none() || r.signature.is_empty() {
-        Some("tidak bertanda tangan Ed25519; perbarui dari dalam aplikasinya")
+        Some(t("tidak bertanda tangan Ed25519; perbarui dari dalam aplikasinya", "not signed with Ed25519; update from within the app"))
     } else if !r.url.starts_with("https://") {
-        Some("alamat unduhan tidak aman; perbarui dari dalam aplikasinya")
+        Some(t("alamat unduhan tidak aman; perbarui dari dalam aplikasinya", "the download address is not secure; update from within the app"))
     } else if !["zip", "dmg"].contains(&crate::install::archive_kind(&r.url).as_str()) {
-        Some("format pembaruan belum didukung; perbarui dari dalam aplikasinya")
+        Some(t("format pembaruan belum didukung; perbarui dari dalam aplikasinya", "update format not supported yet; update from within the app"))
     } else {
         None
     };
@@ -232,7 +259,7 @@ pub fn update_for(app: &App, r: Release) -> Option<Update> {
 
 /// Asks each app's own Sparkle feed for a newer version. Contacts the vendors' servers.
 pub fn updates(apps: &[App], p: &Progress) -> Vec<Update> {
-    p.set_stage("Memeriksa pembaruan");
+    p.set_stage(t("Memeriksa pembaruan", "Checking for updates"));
     let os = sysinfo::System::os_version().unwrap_or_default();
     apps.par_iter()
         .filter(|_| !p.cancelled())

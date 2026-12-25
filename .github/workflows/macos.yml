@@ -60,16 +60,30 @@ jobs:
           $sapu uninstall "Uji Sapu" --yes
           test ! -e "$app"
           test ! -e ~/Library/Caches/id.sapu.uji
-      - name: Buka aplikasi dengan data tiruan
+      # A window that never draws once passed unnoticed, so the app now has to photograph every page itself.
+      - name: Buka tiap halaman dengan data tiruan
         run: |
-          cargo run --locked -q -p sapu-core --example fake_mac -- "$RUNNER_TEMP/fake"
-          SAPU_ROOT="$RUNNER_TEMP/fake" dist/Sapu.app/Contents/MacOS/Sapu > "$RUNNER_TEMP/gui.log" 2>&1 &
-          pid=$!
-          sleep 12
-          screencapture -x "$RUNNER_TEMP/layar.png" || true
-          cat "$RUNNER_TEMP/gui.log"
-          kill -0 $pid   # gagal bila aplikasi sudah berhenti sendiri
-          kill $pid
+          cargo build --locked -q -p sapu-core --example fake_mac
+          mkdir -p "$RUNNER_TEMP/layar"
+          for bahasa in id en; do
+            target/debug/examples/fake_mac "$RUNNER_TEMP/mac-$bahasa"
+            SAPU_LANG=$bahasa SAPU_ROOT="$RUNNER_TEMP/mac-$bahasa" SAPU_TOUR="$RUNNER_TEMP/layar/$bahasa" dist/Sapu.app/Contents/MacOS/Sapu &
+            pid=$!
+            for i in $(seq 48); do
+              sleep 5
+              [ $i = 4 ] && screencapture -x "$RUNNER_TEMP/layar/desktop-$bahasa.png"
+              kill -0 $pid 2>/dev/null || break
+            done
+            if kill -0 $pid 2>/dev/null; then
+              sample $pid 3 -file "$RUNNER_TEMP/layar/macet-$bahasa.txt" || true
+              ls "$RUNNER_TEMP/layar/$bahasa" || true
+              kill -9 $pid
+              echo "::error::Sapu tidak menyelesaikan kunjungan halaman ($bahasa)"
+              exit 1
+            fi
+            wait $pid
+            [ "$(ls "$RUNNER_TEMP/layar/$bahasa" | wc -l)" -ge 16 ]
+          done
 
       # ditto keeps the executable bit and signature, which plain artifact uploads lose.
       - run: ditto -c -k --keepParent dist/Sapu.app Sapu-macos.zip
@@ -82,7 +96,7 @@ jobs:
         if: always()
         with:
           name: layar
-          path: ${{ runner.temp }}/layar.png
+          path: ${{ runner.temp }}/layar
           if-no-files-found: ignore
 
   # Pushing a tag such as v0.1.0 publishes the tested build.

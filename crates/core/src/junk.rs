@@ -1,3 +1,4 @@
+use crate::lang::t;
 use crate::fsutil::{children, days, ext, name, size_of};
 use crate::{Env, Group, Progress, Removal, Safety};
 use rayon::prelude::*;
@@ -46,26 +47,26 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
     let (brew, caches): (Vec<_>, Vec<_>) = caches.into_iter().partition(|c| {
         ["homebrew", "pip", "yarn", "go-build", "cocoapods", "org.swift.swiftpm"].contains(&name(c).to_lowercase().as_str())
     });
-    add("Cache aplikasi", "Dibuat ulang otomatis oleh aplikasi saat diperlukan.", Safe, caches);
-    add("Log pengguna", "Catatan aktivitas dan laporan crash.", Safe, third_party(env, "Library/Logs"));
+    add(t("Cache aplikasi", "App caches"), t("Dibuat ulang otomatis oleh aplikasi saat diperlukan.", "Recreated by the apps when needed."), Safe, caches);
+    add(t("Log pengguna", "User logs"), t("Catatan aktivitas dan laporan crash.", "Activity records and crash reports."), Safe, third_party(env, "Library/Logs"));
 
     let mut dev = brew;
     dev.extend(existing(env, &[".npm/_cacache", ".cargo/registry/cache", ".gradle/caches"]));
-    add("Cache alat developer", "Paket unduhan npm, Cargo, Gradle, Homebrew, dan pip. Akan diunduh lagi bila perlu.", Safe, dev);
+    add(t("Cache alat developer", "Developer tool caches"), t("Paket unduhan npm, Cargo, Gradle, Homebrew, dan pip. Akan diunduh lagi bila perlu.", "Downloaded npm, Cargo, Gradle, Homebrew and pip packages. Fetched again when needed."), Safe, dev);
 
-    add("Sampah Xcode", "DerivedData dan cache simulator; dibangun ulang oleh Xcode.", Safe, {
+    add(t("Sampah Xcode", "Xcode junk"), t("DerivedData dan cache simulator; dibangun ulang oleh Xcode.", "DerivedData and simulator caches; rebuilt by Xcode."), Safe, {
         let mut v = children(&env.lib("Developer/Xcode/DerivedData"));
         v.extend(existing(env, &["Library/Developer/CoreSimulator/Caches"]));
         v
     });
-    add("Arsip Xcode & simbol perangkat", "Arsip diperlukan untuk membaca crash dari versi yang sudah dirilis.", Review, {
+    add(t("Arsip Xcode & simbol perangkat", "Xcode archives & device symbols"), t("Arsip diperlukan untuk membaca crash dari versi yang sudah dirilis.", "Archives are needed to read crashes of released versions."), Review, {
         let mut v = children(&env.lib("Developer/Xcode/Archives"));
         v.extend(children(&env.lib("Developer/Xcode/iOS DeviceSupport")));
         v
     });
-    add("Firmware iOS lama", "Berkas pembaruan iPhone/iPad (.ipsw) yang sudah diunduh.", Safe,
+    add(t("Firmware iOS lama", "Old iOS firmware"), t("Berkas pembaruan iPhone/iPad (.ipsw) yang sudah diunduh.", "Downloaded iPhone/iPad update files (.ipsw)."), Safe,
         ["iPhone", "iPad"].iter().flat_map(|d| children(&env.lib(&format!("iTunes/{d} Software Updates")))).collect());
-    add("Cadangan perangkat iOS", "Cadangan lokal iPhone/iPad. Bisa jadi satu-satunya cadangan Anda.", Review,
+    add(t("Cadangan perangkat iOS", "iOS device backups"), t("Cadangan lokal iPhone/iPad. Bisa jadi satu-satunya cadangan Anda.", "Local iPhone/iPad backups. May be the only backup you have."), Review,
         children(&env.lib("Application Support/MobileSync/Backup")));
 
     let stale = |days_old: u64, exts: &[&str]| -> Vec<PathBuf> {
@@ -74,12 +75,12 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
             .filter(|f| exts.contains(&ext(f).as_str()) && fs::symlink_metadata(f).is_ok_and(|m| days(&m) >= days_old))
             .collect()
     };
-    add("Unduhan rusak", "Unduhan yang terhenti lebih dari sehari lalu.", Review, stale(1, &["crdownload", "part", "download", "partial"]));
-    add("Preferensi rusak", "Berkas .plist yang tidak dapat dibaca.", Review,
+    add(t("Unduhan rusak", "Broken downloads"), t("Unduhan yang terhenti lebih dari sehari lalu.", "Downloads that stopped more than a day ago."), Review, stale(1, &["crdownload", "part", "download", "partial"]));
+    add(t("Preferensi rusak", "Broken preferences"), t("Berkas .plist yang tidak dapat dibaca.", ".plist files that cannot be read."), Review,
         third_party(env, "Library/Preferences").into_iter()
             .filter(|f| ext(f) == "plist" && fs::read(f).is_ok_and(|b| plist::from_bytes::<plist::Value>(&b).is_err()))
             .collect());
-    add("Item login rusak", "Launch agent yang programnya sudah tidak ada.", Review,
+    add(t("Item login rusak", "Broken login items"), t("Launch agent yang programnya sudah tidak ada.", "Launch agents whose program no longer exists."), Review,
         crate::performance::agents(env).into_iter()
             .filter(|a| a.user_owned && a.program_missing)
             .map(|a| a.path).collect());
@@ -88,14 +89,14 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
 }
 
 pub fn ai(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Sampah AI");
-    let mut cache = Group::new("Cache & log alat AI", "Dibuat ulang otomatis. Riwayat percakapan tidak disentuh.", Safety::Safe);
+    p.set_stage(t("Sampah AI", "AI junk"));
+    let mut cache = Group::new(t("Cache & log alat AI", "AI tool caches & logs"), t("Dibuat ulang otomatis. Riwayat percakapan tidak disentuh.", "Recreated automatically. Conversation history is not touched."), Safety::Safe);
     fill(&mut cache, existing(env, &[
         "Library/Application Support/Claude/Cache", "Library/Application Support/Claude/Code Cache",
         "Library/Application Support/Cursor/Cache", "Library/Application Support/Cursor/CachedData",
         ".ollama/logs", ".cache/lm-studio/logs",
     ]), p);
-    let mut models = Group::new("Model lokal", "Bobot model berukuran besar. Harus diunduh ulang bila dibutuhkan lagi.", Safety::Review);
+    let mut models = Group::new(t("Model lokal", "Local models"), t("Bobot model berukuran besar. Harus diunduh ulang bila dibutuhkan lagi.", "Large model weights. Must be downloaded again if needed later."), Safety::Review);
     let mut paths = existing(env, &[".ollama/models", ".cache/whisper", ".cache/torch"]);
     paths.extend(children(&env.home.join(".lmstudio/models")));
     paths.extend(children(&env.home.join(".cache/huggingface/hub")).into_iter().filter(|x| name(x).contains("--")));
@@ -104,8 +105,8 @@ pub fn ai(env: &Env, p: &Progress) -> Vec<Group> {
 }
 
 pub fn mail(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Lampiran email");
-    let mut g = Group::new("Lampiran Mail", "Salinan lampiran yang pernah dibuka. Pesan tetap utuh di server.", Safety::Review);
+    p.set_stage(t("Lampiran email", "Mail attachments"));
+    let mut g = Group::new(t("Lampiran Mail", "Mail attachments"), t("Salinan lampiran yang pernah dibuka. Pesan tetap utuh di server.", "Copies of attachments you opened. Messages stay intact on the server."), Safety::Review);
     fill(&mut g, children(&env.lib("Containers/com.apple.mail/Data/Library/Mail Downloads")), p);
     if g.items.is_empty() { vec![] } else { vec![g] }
 }
@@ -113,8 +114,8 @@ pub fn mail(env: &Env, p: &Progress) -> Vec<Group> {
 /// Shared caches and logs in `/Library`. Services may be using them, so nothing is preselected.
 pub fn system(env: &Env, p: &Progress) -> Vec<Group> {
     let texts = [
-        ("Cache sistem", "Dipakai bersama semua pengguna. Tutup aplikasi terkait dahulu. Dihapus PERMANEN dan perlu kata sandi admin."),
-        ("Log sistem", "Catatan layanan pihak ketiga. Dihapus PERMANEN dan perlu kata sandi admin."),
+        (t("Cache sistem", "System caches"), t("Dipakai bersama semua pengguna. Tutup aplikasi terkait dahulu. Dihapus PERMANEN dan perlu kata sandi admin.", "Shared by all users. Quit the related apps first. Removed PERMANENTLY; needs the admin password.")),
+        (t("Log sistem", "System logs"), t("Catatan layanan pihak ketiga. Dihapus PERMANEN dan perlu kata sandi admin.", "Records of third-party services. Removed PERMANENTLY; needs the admin password.")),
     ];
     let mut out = vec![];
     for (dir, (title, detail)) in crate::safety::SYSTEM_DIRS.iter().zip(texts) {
@@ -129,8 +130,8 @@ pub fn system(env: &Env, p: &Progress) -> Vec<Group> {
 }
 
 pub fn trash_bin(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Tempat sampah");
-    let mut g = Group::new("Tempat Sampah", "Dihapus PERMANEN dan tidak bisa dikembalikan.", Safety::Review);
+    p.set_stage(t("Tempat sampah", "Trash"));
+    let mut g = Group::new(t("Tempat Sampah", "Trash"), t("Dihapus PERMANEN dan tidak bisa dikembalikan.", "Removed PERMANENTLY and cannot be restored."), Safety::Review);
     g.removal = Removal::Permanent;
     fill(&mut g, children(&env.home.join(".Trash")), p);
     if g.items.is_empty() { vec![] } else { vec![g] }

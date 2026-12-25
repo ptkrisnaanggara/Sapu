@@ -1,3 +1,4 @@
+use crate::lang::t;
 use crate::fsutil::{children, ext, name};
 use crate::Env;
 use serde::Serialize;
@@ -80,9 +81,9 @@ fn disabled_labels(env: &Env) -> Vec<String> {
 pub fn set_enabled(env: &Env, a: &Agent, on: bool) -> Result<(), String> {
     require_mac(env)?;
     if !a.user_owned {
-        return Err("item sistem: kelola lewat System Settings".into());
+        return Err(t("item sistem: kelola lewat System Settings", "system item: manage it in System Settings").into());
     }
-    let domain = format!("gui/{}", uid().ok_or("uid tidak diketahui")?);
+    let domain = format!("gui/{}", uid().ok_or(t("uid tidak diketahui", "uid is unknown"))?);
     let target = format!("{domain}/{}", a.label);
     run("/bin/launchctl", &[if on { "enable" } else { "disable" }, &target])?;
     // Fails harmlessly when the job is already in the desired state.
@@ -101,28 +102,38 @@ pub fn open_login_settings(env: &Env) -> Result<String, String> {
 
 pub struct Task {
     pub id: &'static str,
-    pub title: &'static str,
-    pub detail: &'static str,
+    /// Indonesian and English.
+    title: [&'static str; 2],
+    detail: [&'static str; 2],
     pub admin: bool,
     /// Shell command. Constant on purpose: no outside text is ever part of it.
     command: &'static str,
 }
 
+impl Task {
+    pub fn title(&self) -> &'static str {
+        t(self.title[0], self.title[1])
+    }
+    pub fn detail(&self) -> &'static str {
+        t(self.detail[0], self.detail[1])
+    }
+}
+
 pub const TASKS: &[Task] = &[
-    Task { id: "dns", title: "Bersihkan cache DNS", detail: "Membantu bila situs tertentu gagal dibuka.", admin: true,
+    Task { id: "dns", title: ["Bersihkan cache DNS", "Flush DNS cache"], detail: ["Membantu bila situs tertentu gagal dibuka.", "Helps when certain websites do not open."], admin: true,
         command: "/usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder" },
-    Task { id: "ram", title: "Bebaskan RAM", detail: "Mengosongkan cache disk. macOS biasanya sudah mengaturnya sendiri.", admin: true,
+    Task { id: "ram", title: ["Bebaskan RAM", "Free up RAM"], detail: ["Mengosongkan cache disk. macOS biasanya sudah mengaturnya sendiri.", "Empties the disk cache. macOS usually handles this by itself."], admin: true,
         command: "/usr/sbin/purge" },
-    Task { id: "spotlight", title: "Indeks ulang Spotlight", detail: "Memperbaiki pencarian. Mac bisa terasa lambat selama proses.", admin: true,
+    Task { id: "spotlight", title: ["Indeks ulang Spotlight", "Reindex Spotlight"], detail: ["Memperbaiki pencarian. Mac bisa terasa lambat selama proses.", "Repairs search. The Mac may feel slow meanwhile."], admin: true,
         command: "/usr/bin/mdutil -E /" },
-    Task { id: "snapshots", title: "Rampingkan snapshot Time Machine", detail: "Menghapus snapshot lokal terlama. Cadangan di disk eksternal tidak tersentuh.", admin: true,
+    Task { id: "snapshots", title: ["Rampingkan snapshot Time Machine", "Thin Time Machine snapshots"], detail: ["Menghapus snapshot lokal terlama. Cadangan di disk eksternal tidak tersentuh.", "Deletes the oldest local snapshots. Backups on external disks are not touched."], admin: true,
         command: "/usr/bin/tmutil thinlocalsnapshots / 20000000000 4" },
-    Task { id: "disk", title: "Verifikasi disk", detail: "Memeriksa struktur disk tanpa mengubahnya.", admin: false,
+    Task { id: "disk", title: ["Verifikasi disk", "Verify disk"], detail: ["Memeriksa struktur disk tanpa mengubahnya.", "Checks the disk structure without changing it."], admin: false,
         command: "/usr/sbin/diskutil verifyVolume /" },
-    Task { id: "permissions", title: "Perbaiki izin folder pengguna", detail: "Mengembalikan izin standar pada folder home.", admin: false,
+    Task { id: "permissions", title: ["Perbaiki izin folder pengguna", "Repair home folder permissions"], detail: ["Mengembalikan izin standar pada folder home.", "Restores the default permissions of the home folder."], admin: false,
         command: "/usr/sbin/diskutil resetUserPermissions / $(/usr/bin/id -u)" },
-    Task { id: "periodic", title: "Skrip berkala", detail: "Rotasi log sistem. Tidak tersedia di macOS terbaru.", admin: true,
-        command: "if [ -x /usr/sbin/periodic ]; then /usr/sbin/periodic daily weekly monthly; else echo 'Tidak tersedia di versi macOS ini'; fi" },
+    Task { id: "periodic", title: ["Skrip berkala", "Periodic scripts"], detail: ["Rotasi log sistem. Tidak tersedia di macOS terbaru.", "Rotates system logs. Not available on recent macOS versions."], admin: true,
+        command: "if [ -x /usr/sbin/periodic ]; then /usr/sbin/periodic daily weekly monthly; else echo 'Tidak tersedia di versi macOS ini / Not available on this macOS version'; fi" },
 ];
 
 pub fn run_task(env: &Env, t: &Task) -> Result<String, String> {
@@ -136,7 +147,7 @@ pub fn run_task(env: &Env, t: &Task) -> Result<String, String> {
 }
 
 pub(crate) fn require_mac(env: &Env) -> Result<(), String> {
-    if cfg!(target_os = "macos") && env.is_real() { Ok(()) } else { Err("hanya tersedia di macOS".into()) }
+    if cfg!(target_os = "macos") && env.is_real() { Ok(()) } else { Err(t("hanya tersedia di macOS", "only available on macOS").into()) }
 }
 
 pub(crate) fn run(cmd: &str, args: &[&str]) -> Result<String, String> {

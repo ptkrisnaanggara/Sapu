@@ -1,3 +1,4 @@
+use crate::lang::t;
 use crate::fsutil::{allocated, name};
 use crate::{Progress, fsutil};
 use rayon::prelude::*;
@@ -27,7 +28,7 @@ pub struct Node {
 }
 
 pub fn scan(root: &Path, p: &Progress) -> Option<Node> {
-    p.set_stage("Memetakan ruang disk");
+    p.set_stage(t("Memetakan ruang disk", "Mapping disk space"));
     let m = fs::symlink_metadata(root).ok()?;
     let mut devs = vec![m.dev()];
     // macOS splits the startup disk in two: /Users, /Applications and others appear below `/`

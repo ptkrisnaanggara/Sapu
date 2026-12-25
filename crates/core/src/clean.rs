@@ -1,3 +1,5 @@
+use crate::lang::t;
+use crate::tf;
 use crate::{Env, Group, Progress, Removal, fsutil, safety};
 use serde::Serialize;
 use std::fs;
@@ -23,13 +25,13 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
             continue;
         }
         let blocked = if g.removal == Removal::ReadOnly {
-            Some("hanya informasi, tidak dapat dihapus dari sini".to_owned())
+            Some(t("hanya informasi, tidak dapat dihapus dari sini", "for information only, cannot be removed from here").to_owned())
         } else if g.keep_one && chosen.len() == g.items.len() {
-            Some("semua salinan dipilih; sisakan minimal satu".to_owned())
+            Some(t("semua salinan dipilih; sisakan minimal satu", "every copy is selected; keep at least one").to_owned())
         } else {
             g.requires_closed
                 .filter(|n| env.is_real() && crate::monitor::is_running(n))
-                .map(|n| format!("tutup {n} terlebih dahulu"))
+                .map(|n| tf!("tutup {n} terlebih dahulu", "quit {n} first"))
         };
         if let Some(why) = blocked {
             report.failed.extend(chosen.iter().map(|i| (i.path.clone(), why.clone())));
@@ -47,7 +49,7 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
             p.set_stage(&item.label);
             // The scan may be old: make sure a true copy still exists before removing this one.
             if g.identical && (survivor.is_none() || fsutil::hash(&item.path).ok() != survivor) {
-                report.failed.push((item.path.clone(), "isi berubah sejak pemindaian".into()));
+                report.failed.push((item.path.clone(), t("isi berubah sejak pemindaian", "contents changed since the scan").into()));
                 continue;
             }
             if g.manual && let Err(e) = safety::check_manual(env, &item.path) {
@@ -76,7 +78,7 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
 
 /// Deletes everything that needs admin rights in one go, so the password is asked for once.
 fn clean_admin(env: &Env, items: &[&crate::Item], p: &Progress, report: &mut Report) {
-    p.set_stage("Menunggu kata sandi admin");
+    p.set_stage(t("Menunggu kata sandi admin", "Waiting for the admin password"));
     let mut ok = vec![];
     for i in items {
         match safety::check_system(env, &i.path) {
@@ -100,7 +102,7 @@ fn clean_admin(env: &Env, items: &[&crate::Item], p: &Progress, report: &mut Rep
             report.bytes += i.size;
             log(env, Removal::Admin, &real);
         } else {
-            report.failed.push((real, error.clone().unwrap_or_else(|| "tidak dapat dihapus".into())));
+            report.failed.push((real, error.clone().unwrap_or_else(|| t("tidak dapat dihapus", "could not be removed").into())));
         }
     }
 }
@@ -123,7 +125,7 @@ fn remove_as_admin(env: &Env, paths: &[&Path]) -> Result<(), String> {
     ];
     args.extend(paths.iter().filter_map(|p| p.to_str()));
     crate::performance::run("/usr/bin/osascript", &args).map(|_| ())
-        .map_err(|e| if e.contains("-128") { "dibatalkan di dialog kata sandi".into() } else { e })
+        .map_err(|e| if e.contains("-128") { t("dibatalkan di dialog kata sandi", "cancelled in the password dialog").into() } else { e })
 }
 
 /// Moves one path to the Trash after the safety check.

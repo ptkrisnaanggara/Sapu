@@ -48,7 +48,8 @@ pub use mac::Tray;
 mod mac {
     use super::Action;
     use eframe::egui;
-    use sapu_core::{human, monitor};
+    use sapu_core::lang::t;
+    use sapu_core::{human, monitor, tf};
     use std::sync::mpsc::{Receiver, channel};
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
@@ -56,6 +57,8 @@ mod mac {
     pub struct Tray {
         icon: TrayIcon,
         lines: [MenuItem; 5],
+        /// Kept to follow a change of language.
+        commands: [MenuItem; 2],
         actions: Receiver<Action>,
     }
 
@@ -82,8 +85,8 @@ mod mac {
         pub fn new(ctx: &egui::Context) -> Option<Tray> {
             let info = || MenuItem::new("…", false, None);
             let lines = [info(), info(), info(), info(), info()];
-            let open = MenuItem::new("Buka Sapu", true, None);
-            let quit = MenuItem::new("Keluar", true, None);
+            let open = MenuItem::new("Sapu", true, None);
+            let quit = MenuItem::new("…", true, None);
             let menu = Menu::new();
             for l in &lines {
                 menu.append(l).ok()?;
@@ -95,27 +98,36 @@ mod mac {
                 .with_tooltip("Sapu").build().ok()?;
 
             let (tx, actions) = channel();
+            let commands = [open.clone(), quit.clone()];
             let (open, quit, ctx) = (open.id().clone(), quit.id().clone(), ctx.clone());
             MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
                 let action = if e.id == open { Action::Open } else if e.id == quit { Action::Quit } else { return };
                 let _ = tx.send(action);
                 ctx.request_repaint();
             })));
-            Some(Tray { icon, lines, actions })
+            let tray = Tray { icon, lines, commands, actions };
+            tray.name_commands();
+            Some(tray)
+        }
+
+        fn name_commands(&self) {
+            self.commands[0].set_text(t("Buka Sapu", "Open Sapu"));
+            self.commands[1].set_text(t("Keluar", "Quit"));
         }
 
         pub fn update(&self, s: &monitor::Snapshot) {
+            self.name_commands();
             let ram = s.mem_used as f32 / s.mem_total.max(1) as f32 * 100.0;
             self.icon.set_title(Some(format!("{:.0}%", s.cpu)));
             self.lines[0].set_text(format!("CPU: {:.0}%", s.cpu));
-            self.lines[1].set_text(format!("RAM: {ram:.0}% ({} dari {})", human(s.mem_used), human(s.mem_total)));
-            self.lines[2].set_text(format!("Disk: {} tersisa", human(s.disk_free)));
+            self.lines[1].set_text(tf!("RAM: {ram:.0}% ({} dari {})", "RAM: {ram:.0}% ({} of {})", human(s.mem_used), human(s.mem_total)));
+            self.lines[2].set_text(tf!("Disk: {} tersisa", "Disk: {} free", human(s.disk_free)));
             self.lines[3].set_text(match &s.battery {
-                Some(b) => format!("Baterai: {}%{}", b.percent, if b.charging { ", terhubung ke daya" } else { "" }),
-                None => format!("Jaringan: ↓ {}/dtk  ↑ {}/dtk", human(s.rx_per_s), human(s.tx_per_s)),
+                Some(b) => format!("{}: {}%{}", t("Baterai", "Battery"), b.percent, if b.charging { t(", terhubung ke daya", ", plugged in") } else { "" }),
+                None => tf!("Jaringan: ↓ {}/dtk  ↑ {}/dtk", "Network: ↓ {}/s  ↑ {}/s", human(s.rx_per_s), human(s.tx_per_s)),
             });
             let problems: Vec<_> = monitor::health(s).into_iter().map(|p| p.1).collect();
-            self.lines[4].set_text(if problems.is_empty() { "Tidak ada masalah".to_owned() } else { format!("⚠ {}", problems.join("; ")) });
+            self.lines[4].set_text(if problems.is_empty() { t("Tidak ada masalah", "No problems").to_owned() } else { format!("⚠ {}", problems.join("; ")) });
         }
 
         pub fn actions(&self) -> Vec<Action> {

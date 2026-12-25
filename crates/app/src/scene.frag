@@ -1,12 +1,13 @@
-// One small 3D object per section, drawn by ray marching signed distance fields.
+// Small 3D objects drawn by ray marching signed distance fields.
+// KIND is defined per program, so each one compiles only the object it draws.
 // Colours are written in gamma space with premultiplied alpha, as egui expects.
 in vec2 uv;
 out vec4 color;
-uniform int kind;
 uniform float time;   // seconds of animation, stands still while idle
 uniform float work;   // 0 at rest, 1 while a job runs
 uniform vec2 turn;    // yaw and pitch from the pointer
 uniform float grow;   // entrance scale
+uniform float fade;  // page opacity
 uniform float pixel;  // size of a pixel in uv units
 uniform vec3 accent;
 
@@ -54,7 +55,7 @@ vec2 sparkles(vec3 p, vec2 d) {
 
 vec2 map(vec3 p) {
     vec2 d = vec2(1e3, 0.);
-    if (kind == 0) { // broom
+#if KIND == 0 // broom
         vec3 q = p;
         q.xy = rot(-.55 + sin(time * 1.4) * (.05 + .22 * work)) * q.xy;
         q.y -= .1;
@@ -65,7 +66,7 @@ vec2 map(vec3 p) {
         d = near(d, vec2((cone(b, .46, .6, .22, .07) + comb) * .62, 0.));
         d = near(d, vec2((abs(cone(b, .42, .585, .24, .05)) + max(0., abs(b.y - .16) - .035) * 1.5 - .035) * .62, 4.));
         d = sparkles(p, d);
-    } else if (kind == 1) { // bin whose lid lifts while working
+#elif KIND == 1 // bin whose lid lifts while working
         vec3 q = p + vec3(0, .1, 0);
         float a = atan(q.z, q.x);
         float ribs = .02 * smoothstep(.55, .1, abs(q.y)) * cos(a * 14.);
@@ -81,7 +82,7 @@ vec2 map(vec3 p) {
             c.xy = rot(time * 3. + float(i)) * c.xy;
             d = near(d, vec2(box(c, vec3(.09), .03) + (1. - work) * 9., 2.));
         }
-    } else if (kind == 2) { // shield
+#elif KIND == 2 // shield
         float s = shield2(p.xy);
         d = near(d, vec2(extrude(s, p.z, .13, .09), 1.));
         d = near(d, vec2(extrude(s + .13, p.z, .2, .07), 0.));
@@ -89,13 +90,14 @@ vec2 map(vec3 p) {
         q.z = -abs(p.z) + .24; // the tick shows on both faces
         d = near(d, vec2(min(capsule(q, vec3(-.3, .06, 0), vec3(-.07, -.2, 0), .075), capsule(q, vec3(-.07, -.2, 0), vec3(.34, .32, 0), .075)), 1.));
         d = near(d, vec2(torus(vec3(p.x, p.z, p.y - mix(0., sin(time * 2.6) * .8, work)), 1.12, .02) + (1. - work) * 9., 4.));
-    } else if (kind == 3) { // lightning in a ring
-        d = near(d, vec2(extrude(bolt2(p.xy) - .05, p.z, .22, .1) * .9, 2.));
-        vec3 q = p; q.yz = rot(1.32) * q.yz; q.xz = rot(.3) * q.xz;
-        float a = atan(q.y, q.x) - time * .7;
-        d = near(d, vec2(torus(q, 1.12, .045), 1.));
-        d = near(d, vec2(length(q - 1.12 * vec3(cos(atan(q.y, q.x) - mod(a + 3.14159, 2.0944) + 1.0472), sin(atan(q.y, q.x) - mod(a + 3.14159, 2.0944) + 1.0472), 0.)) - .1, 0.));
-    } else if (kind == 4) { // four tiles
+#elif KIND == 3 // lightning with orbiting sparks
+        d = near(d, vec2(extrude(bolt2(p.xy) - .05, p.z, .24, .1) * .9, 2.));
+        for (int i = 0; i < 5; i++) {
+            float a = time * .7 + float(i) * 1.2566;
+            vec3 c = vec3(cos(a) * 1.12, sin(a) * .3 + .1 * sin(a * 2.), sin(a) * 1.0);
+            d = near(d, vec2(length(p - c) - (i % 2 == 0 ? .1 : .06), i % 2 == 0 ? 0. : 1.));
+        }
+#elif KIND == 4 // four tiles
         for (int i = 0; i < 4; i++) {
             vec2 c = vec2(i % 2 == 0 ? -1. : 1., i < 2 ? 1. : -1.) * .43;
             float w = sin(time * 1.3 + float(i) * 1.57);
@@ -103,7 +105,7 @@ vec2 map(vec3 p) {
             q.xz = rot(work * w * .5) * q.xz;
             d = near(d, vec2(box(q, vec3(.36, .36, .2), .13), i == 0 ? 0. : i == 1 ? 1. : i == 2 ? 2. : 4.));
         }
-    } else if (kind == 5) { // folder with papers
+#elif KIND == 5 // folder with papers
         vec3 q = p + vec3(0, .08, 0);
         d = near(d, vec2(min(box(q - vec3(0, 0, -.16), vec3(.95, .66, .07), .06), box(q - vec3(-.5, .68, -.16), vec3(.42, .14, .07), .06)), 3.));
         for (int i = 0; i < 2; i++) {
@@ -115,18 +117,13 @@ vec2 map(vec3 p) {
         vec3 f = q - vec3(0, -.62, .12);
         f.yz = rot(.24 + .08 * work * sin(time * 5.)) * f.yz;
         d = near(d, vec2(box(f - vec3(0, .55, 0), vec3(.97, .54, .06), .055), 0.));
-    } else if (kind == 6) { // disk map as blocks
-        p /= .82; // the block layout is wider than other objects
-        vec3 q = p; q.y += .55;
-        d = near(d, vec2(box(q, vec3(1.02, .08, 1.02), .07), 3.));
-        vec4 b[5] = vec4[5](vec4(-.42, -.3, .5, .62), vec4(.55, -.55, .36, .34), vec4(.55, .32, .36, .46), vec4(-.62, .66, .28, .24), vec4(-.02, .66, .26, .24));
-        float h[5] = float[5](.62, .4, .25, .34, .16);
-        for (int i = 0; i < 5; i++) {
-            float y = h[i] * (1. + (.08 + .45 * work) * sin(time * 1.4 + float(i) * 1.7));
-            d = near(d, vec2(box(q - vec3(b[i].x, .1 + y, b[i].y), vec3(b[i].z - .04, y, b[i].w - .04), .07), i == 0 ? 0. : i == 1 ? 4. : i == 2 ? 1. : i == 3 ? 2. : 4.));
+#elif KIND == 6 // disk map as bubbles
+        vec4 b[6] = vec4[6](vec4(-.3, .1, 0, .68), vec4(.66, .38, .1, .4), vec4(.6, -.44, .2, .34), vec4(-.12, -.84, .24, .25), vec4(.16, .92, -.1, .2), vec4(-.92, -.56, .1, .2));
+        for (int i = 0; i < 6; i++) {
+            vec3 c = b[i].xyz * (1. + (.02 + .16 * work) * sin(time * (i % 2 == 0 ? 1.3 : 1.7) + float(i) * 2.));
+            d = near(d, vec2(length(p - c) - b[i].w, i == 0 ? 0. : i == 1 ? 1. : i == 2 ? 2. : i == 3 ? 4. : i == 4 ? 0. : 1.));
         }
-        d.x *= .82;
-    } else if (kind == 7) { // cloud
+#elif KIND == 7 // cloud
         float c = length(p - vec3(0, .12, 0)) - .54;
         c = smin(c, length(p - vec3(-.58, -.16, .05)) - .38, .1);
         c = smin(c, length(p - vec3(.6, -.12, 0)) - .42, .1);
@@ -139,7 +136,7 @@ vec2 map(vec3 p) {
             vec3 q = p - vec3((float(i) - 1.) * .45, mix(-.5, -1.15, t), .1);
             d = near(d, vec2(length(q) - .085 * sin(t * 3.14159) , i == 1 ? 2. : 0.));
         }
-    } else { // gauge
+#elif KIND == 8 // gauge
         vec3 q = p; q.yz = rot(1.5708) * q.yz;
         d = near(d, vec2(cyl(q, .13, 1.0, .1), 1.));
         d = near(d, vec2(cyl(q - vec3(0, -.1, 0), .06, .84, .03), 3.));
@@ -152,7 +149,50 @@ vec2 map(vec3 p) {
         }
         d = near(d, vec2(capsule(z, vec3(0), vec3(cos(a), sin(a), 0) * .52, .045), 0.));
         d = near(d, vec2(length(z) - .12, 1.));
-    }
+#elif KIND == 9 // chip with a glowing core
+        vec3 q = p; q.yz = rot(-.95) * q.yz; q.xy = rot(.6) * q.xy;
+        d = near(d, vec2(box(q, vec3(.78, .78, .1), .09), 3.));
+        d = near(d, vec2(box(q - vec3(0, 0, .12), vec3(.5, .5, .1), .08), 0.));
+        float beat = .03 * sin(time * 1.6) * (1. + work);
+        d = near(d, vec2(box(q - vec3(0, 0, .26), vec3(.22 + beat, .22 + beat, .07), .06), 2.));
+        vec3 a = q; if (abs(a.y) > abs(a.x)) a.xy = a.yx;
+        a.x = abs(a.x); a.y -= .3 * clamp(round(a.y / .3), -2., 2.);
+        d = near(d, vec2(box(a - vec3(.9, 0, 0), vec3(.16, .06, .045), .035), 1.));
+#elif KIND == 10 // three identical sheets
+        for (int i = 0; i < 3; i++) {
+            float f = float(i) - 1., open = 1. + .06 * sin(time * 1.4) + work * .25 * sin(time * 4.);
+            vec3 q = p - vec3(.36 * f * open, -.12 * f, .3 * f);
+            q.xy = rot(.09 * f) * q.xy;
+            d = near(d, vec2(box(q, vec3(.56, .74, .06), .055), i == 0 ? 3. : i == 1 ? 0. : 1.));
+            if (i == 2) {
+                vec3 l = q - vec3(0, .1, .06);
+                l.y -= .24 * clamp(round(l.y / .24), -1., 1.);
+                d = near(d, vec2(box(l, vec3(.36, .035, .025), .02), 0.));
+                d = near(d, vec2(box(q - vec3(-.14, -.42, .06), vec3(.22, .035, .025), .02), 2.));
+            }
+        }
+#elif KIND == 11 // envelope
+        d = near(d, vec2(box(p, vec3(.98, .66, .13), .1), 1.));
+        vec3 q = vec3(abs(p.x), p.y, abs(p.z) - .14);
+        d = near(d, vec2(capsule(q, vec3(.86, .5, 0), vec3(0, -.1, .03), .045), 0.));
+        d = near(d, vec2(capsule(q, vec3(.84, -.5, -.02), vec3(.42, -.08, -.02), .03), 4.));
+        d = near(d, vec2(length((q - vec3(0, -.12, .02)) * vec3(1, 1, 1.6)) - .19, 2.));
+#elif KIND == 12 // two photos
+        for (int i = 0; i < 2; i++) {
+            float f = float(i) * 2. - 1.;
+            vec3 q = p - vec3(.24 * f, -.12 * f, .2 * f);
+            q.xy = rot(-.13 * f + .02 * sin(time * 1.3 + f)) * q.xy;
+            d = near(d, vec2(box(q, vec3(.74, .62, .06), .055), 1.));
+            vec3 g = q - vec3(0, .04, .05);
+            d = near(d, vec2(box(g, vec3(.62, .46, .03), .025), i == 0 ? 3. : 0.));
+            if (i == 1) {
+                d = near(d, vec2(length((g - vec3(.3, .2, .03)) * vec3(1, 1, 2)) - .12, 2.));
+                float hill = min(extrude(max(abs(g.x + .2) * .8 + g.y - .02, -.4 - g.y), g.z - .03, .03, .02),
+                                 extrude(max(abs(g.x - .22) * .8 + g.y + .14, -.4 - g.y), g.z - .04, .03, .02));
+                d = near(d, vec2(hill * .75, 4.));
+            }
+        }
+#endif
     return d;
 }
 
@@ -215,5 +255,5 @@ void main() {
     lit += window * .17 * ao + pow(max(dot(r, key), 0.), 70.) * .75 * shade;
     lit += fres * mix(vec3(1), accent, .35) * .5 * ao;
     lit = 1. - exp(-lit * 1.75);
-    color = vec4(clamp(lit, 0., 1.) * alpha, alpha);
+    color = vec4(clamp(lit, 0., 1.) * alpha, alpha) * fade;
 }

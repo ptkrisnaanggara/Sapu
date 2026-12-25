@@ -1,4 +1,5 @@
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use sapu_core::lang::t;
 use sapu_core::*;
 use std::path::PathBuf;
 
@@ -86,6 +87,28 @@ impl Module {
     }
 }
 
+/// Parses the command line with its help in the chosen language.
+pub fn parse() -> Args {
+    let mut c = Args::command();
+    if lang::english() {
+        c = c.about("Sapu, a cleaner and caretaker for your Mac. Without a command: opens the app.");
+        for (name, about) in [
+            ("scan", "Scan without changing anything"),
+            ("clean", "Move safe items to the Trash. Without --yes only shows the plan"),
+            ("apps", "List installed apps"),
+            ("uninstall", "Remove an app with its related files. Without --yes only shows the plan"),
+            ("updates", "Check for updates (contacts the developers' servers)"),
+            ("update", "Install the update of one app. Without --yes only shows the plan"),
+            ("lens", "Contents of a folder by size"),
+            ("status", "Current state of the system"),
+            ("maintain", "List maintenance tasks, or run one"),
+        ] {
+            c = c.mut_subcommand(name, |s| s.about(about));
+        }
+    }
+    Args::from_arg_matches(&c.get_matches()).unwrap_or_else(|e| e.exit())
+}
+
 fn json(v: &impl serde::Serialize) -> Result<(), String> {
     println!("{}", serde_json::to_string_pretty(v).map_err(|e| e.to_string())?);
     Ok(())
@@ -99,29 +122,29 @@ fn print(env: &Env, groups: &[Group]) {
             println!("  [{}] {:>9}  {}{note}", if i.selected { 'x' } else { ' ' }, human(i.size), env.pretty(&i.path));
         }
         if g.items.len() > 25 {
-            println!("  … dan {} lagi", g.items.len() - 25);
+            println!("{}", tf!("  … dan {} lagi", "  … and {} more", g.items.len() - 25));
         }
     }
     let (all, sel) = (groups.iter().map(Group::total).sum(), groups.iter().map(Group::selected).sum());
-    println!("\nDitemukan {}, ditandai aman [x] {}", human(all), human(sel));
+    println!("\n{}", tf!("Ditemukan {}, ditandai aman [x] {}", "Found {}, marked safe [x] {}", human(all), human(sel)));
 }
 
 fn execute(env: &Env, groups: &[Group], yes: bool, p: &Progress) -> Result<(), String> {
     print(env, groups);
     if groups.iter().all(|g| g.selected() == 0) {
-        println!("Tidak ada item yang ditandai aman. Tinjau sisanya lewat aplikasi.");
+        println!("{}", t("Tidak ada item yang ditandai aman. Tinjau sisanya lewat aplikasi.", "No items are marked safe. Review the rest in the app."));
         return Ok(());
     }
     if !yes {
-        println!("Belum ada yang diubah. Tambahkan --yes untuk memindahkan item [x] ke Tempat Sampah.");
+        println!("{}", t("Belum ada yang diubah. Tambahkan --yes untuk memindahkan item [x] ke Tempat Sampah.", "Nothing was changed. Add --yes to move the [x] items to the Trash."));
         return Ok(());
     }
     let r = clean::clean(env, groups, p);
-    println!("{} item ({}) dipindahkan ke Tempat Sampah.", r.removed, human(r.bytes));
+    println!("{}", tf!("{} item ({}) dipindahkan ke Tempat Sampah.", "{} items ({}) moved to the Trash.", r.removed, human(r.bytes)));
     for (path, why) in &r.failed {
-        eprintln!("  dilewati {}: {why}", env.pretty(path));
+        eprintln!("  {} {}: {why}", t("dilewati", "skipped"), env.pretty(path));
     }
-    if r.failed.is_empty() { Ok(()) } else { Err(format!("{} item dilewati", r.failed.len())) }
+    if r.failed.is_empty() { Ok(()) } else { Err(tf!("{} item dilewati", "{} items skipped", r.failed.len())) }
 }
 
 pub fn run(env: Env, c: Command) -> Result<(), String> {
@@ -143,12 +166,12 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             match hits[..] {
                 [app] => {
                     if yes && env.is_real() && monitor::is_running(&app.name) {
-                        return Err(format!("tutup {} terlebih dahulu", app.name));
+                        return Err(tf!("tutup {} terlebih dahulu", "quit {} first", app.name));
                     }
                     execute(&env, &apps::uninstall_plan(&env, app, &p), yes, &p)?
                 }
-                [] => return Err(format!("aplikasi \"{name}\" tidak ditemukan")),
-                _ => return Err("lebih dari satu aplikasi cocok; gunakan bundle ID".into()),
+                [] => return Err(tf!("aplikasi \"{name}\" tidak ditemukan", "app \"{name}\" not found")),
+                _ => return Err(t("lebih dari satu aplikasi cocok; gunakan bundle ID", "more than one app matches; use the bundle ID").into()),
             }
         }
         Command::Updates => {
@@ -156,30 +179,30 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             for x in &u {
                 println!("{}  {} → {}", x.app.name, x.app.version, x.latest);
             }
-            println!("{} pembaruan ditemukan.", u.len());
+            println!("{}", tf!("{} pembaruan ditemukan.", "{} updates found.", u.len()));
         }
         Command::Update { name, yes } => {
             let mut list = apps::list(&env, &p);
             list.retain(|a| a.name.eq_ignore_ascii_case(&name) || a.id.eq_ignore_ascii_case(&name));
             if list.len() != 1 {
-                return Err(format!("{} aplikasi cocok dengan \"{name}\"; gunakan nama lengkap atau bundle ID", list.len()));
+                return Err(tf!("{} aplikasi cocok dengan \"{name}\"; gunakan nama lengkap atau bundle ID", "{} apps match \"{name}\"; use the full name or bundle ID", list.len()));
             }
             let Some(u) = apps::updates(&list, &p).pop() else {
-                println!("Tidak ada pembaruan yang ditemukan.");
+                println!("{}", t("Tidak ada pembaruan yang ditemukan.", "No update was found."));
                 return Ok(());
             };
             println!("{}  {} → {}\n{}", u.app.name, u.app.version, u.latest, u.url);
             if yes {
                 println!("{}", install::install(&env, &u, &p)?);
             } else {
-                println!("Belum ada yang diubah. Tambahkan --yes untuk memasang.");
+                println!("{}", t("Belum ada yang diubah. Tambahkan --yes untuk memasang.", "Nothing was changed. Add --yes to install."));
             }
         }
         Command::Lens { path } => {
             let root = path.unwrap_or(env.home.clone());
-            let t = lens::scan(&root, &p).ok_or("folder tidak dapat dibaca")?;
-            println!("{:>9}  {}", human(t.size), env.pretty(&t.path));
-            for c in t.children.iter().take(30) {
+            let tree = lens::scan(&root, &p).ok_or(t("folder tidak dapat dibaca", "the folder cannot be read"))?;
+            println!("{:>9}  {}", human(tree.size), env.pretty(&tree.path));
+            for c in tree.children.iter().take(30) {
                 println!("{:>9}  {}{}", human(c.size), c.name, if c.is_dir { "/" } else { "" });
             }
         }
@@ -190,21 +213,21 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             if j {
                 return json(&s);
             }
-            println!("{}\nCPU   {:.0}% dari {} core", s.os, s.cpu, s.cores);
-            println!("RAM   {} dari {}", human(s.mem_used), human(s.mem_total));
-            println!("Disk  {} tersisa dari {}", human(s.disk_free), human(s.disk_total));
+            println!("{}\nCPU   {}", s.os, tf!("{:.0}% dari {} core", "{:.0}% of {} cores", s.cpu, s.cores));
+            println!("RAM   {}", tf!("{} dari {}", "{} of {}", human(s.mem_used), human(s.mem_total)));
+            println!("Disk  {}", tf!("{} tersisa dari {}", "{} free of {}", human(s.disk_free), human(s.disk_total)));
             for (_, w) in monitor::health(&s) {
                 println!("! {w}");
             }
         }
         Command::Maintain { task: None } => {
-            for t in performance::TASKS {
-                println!("{:<12} {}{}\n             {}", t.id, t.title, if t.admin { " (admin)" } else { "" }, t.detail);
+            for x in performance::TASKS {
+                println!("{:<12} {}{}\n             {}", x.id, x.title(), if x.admin { " (admin)" } else { "" }, x.detail());
             }
         }
         Command::Maintain { task: Some(id) } => {
-            let t = performance::TASKS.iter().find(|t| t.id == id).ok_or("tugas tidak dikenal")?;
-            println!("{}\n{}", t.title, performance::run_task(&env, t)?);
+            let x = performance::TASKS.iter().find(|x| x.id == id).ok_or(t("tugas tidak dikenal", "unknown task"))?;
+            println!("{}\n{}", x.title(), performance::run_task(&env, x)?);
         }
     }
     Ok(())

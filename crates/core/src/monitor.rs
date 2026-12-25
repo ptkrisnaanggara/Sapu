@@ -1,3 +1,5 @@
+use crate::lang::t;
+use crate::tf;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::process::Command;
@@ -135,16 +137,16 @@ pub enum Problem {
 pub fn health(s: &Snapshot) -> Vec<(Problem, String)> {
     let mut v = vec![];
     if s.disk_total > 0 && s.disk_free * 10 < s.disk_total {
-        v.push((Problem::Disk, format!("Ruang disk tinggal {}", crate::human(s.disk_free))));
+        v.push((Problem::Disk, tf!("Ruang disk tinggal {}", "Only {} of disk space left", crate::human(s.disk_free))));
     }
     if s.mem_total > 0 && s.mem_used * 10 > s.mem_total * 9 {
-        v.push((Problem::Memory, "Pemakaian RAM di atas 90%".into()));
+        v.push((Problem::Memory, t("Pemakaian RAM di atas 90%", "RAM use is above 90%").into()));
     }
     if s.uptime > 30 * 86_400 {
-        v.push((Problem::Uptime, format!("Belum dimulai ulang selama {} hari", s.uptime / 86_400)));
+        v.push((Problem::Uptime, tf!("Belum dimulai ulang selama {} hari", "Not restarted for {} days", s.uptime / 86_400)));
     }
     if s.battery.as_ref().is_some_and(|b| b.percent < 15 && !b.charging) {
-        v.push((Problem::Battery, "Baterai hampir habis".into()));
+        v.push((Problem::Battery, t("Baterai hampir habis", "Battery almost empty").into()));
     }
     v
 }

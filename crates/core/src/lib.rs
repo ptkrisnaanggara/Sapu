@@ -11,6 +11,7 @@ pub mod clutter;
 pub mod fsutil;
 pub mod install;
 pub mod junk;
+pub mod lang;
 pub mod lens;
 pub mod model;
 pub mod monitor;

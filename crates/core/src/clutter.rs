@@ -1,3 +1,5 @@
+use crate::lang::t;
+use crate::tf;
 use crate::fsutil::{allocated, days, ext, hash, name, user_files};
 use crate::{Env, Group, Progress, Safety, human};
 use rayon::prelude::*;
@@ -18,16 +20,16 @@ fn roots(env: &Env) -> Vec<PathBuf> {
 
 fn age_note(d: u64) -> String {
     match d {
-        0..=30 => format!("diubah {d} hari lalu"),
-        31..=364 => format!("diubah {} bulan lalu", d / 30),
-        _ => format!("diubah {} tahun lalu", d / 365),
+        0..=30 => tf!("diubah {d} hari lalu", "changed {d} days ago"),
+        31..=364 => tf!("diubah {} bulan lalu", "changed {} months ago", d / 30),
+        _ => tf!("diubah {} tahun lalu", "changed {} years ago", d / 365),
     }
 }
 
 pub fn large_and_old(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Berkas besar & lama");
-    let mut large = Group::new("Berkas besar", format!("Di atas {}.", human(LARGE)), Safety::Review);
-    let mut old = Group::new("Berkas lama", "Lebih dari 1 MB dan tidak diubah selama setahun.", Safety::Review);
+    p.set_stage(t("Berkas besar & lama", "Large & old files"));
+    let mut large = Group::new(t("Berkas besar", "Large files"), tf!("Di atas {}.", "Above {}.", human(LARGE)), Safety::Review);
+    let mut old = Group::new(t("Berkas lama", "Old files"), t("Lebih dari 1 MB dan tidak diubah selama setahun.", "Over 1 MB and unchanged for a year."), Safety::Review);
     for r in roots(env) {
         user_files(&r, p, &mut |path, m| {
             let (size, d) = (allocated(&m), days(&m));
@@ -66,7 +68,7 @@ fn refine(sets: Vec<Vec<PathBuf>>, p: &Progress, key: fn(&Path) -> std::io::Resu
 }
 
 pub fn duplicates(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Mencari duplikat");
+    p.set_stage(t("Mencari duplikat", "Looking for duplicates"));
     let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
     let mut inodes = HashSet::new();
     for r in roots(env) {
@@ -78,7 +80,7 @@ pub fn duplicates(env: &Env, p: &Progress) -> Vec<Group> {
         });
     }
     let sets = by_size.into_values().filter(|v| v.len() > 1).collect();
-    p.set_stage("Membandingkan isi berkas");
+    p.set_stage(t("Membandingkan isi berkas", "Comparing file contents"));
     let sets = refine(refine(sets, p, probe), p, hash);
 
     let mut out: Vec<Group> = sets
@@ -87,7 +89,7 @@ pub fn duplicates(env: &Env, p: &Progress) -> Vec<Group> {
             // Suggest keeping the shortest path; copies tend to have longer names.
             set.sort_by_key(|f| (f.as_os_str().len(), f.clone()));
             let size = allocated(&std::fs::metadata(&set[0]).ok()?);
-            let mut g = Group::new(name(&set[0]), format!("{} salinan identik", set.len()), Safety::Review);
+            let mut g = Group::new(name(&set[0]), tf!("{} salinan identik", "{} identical copies", set.len()), Safety::Review);
             (g.keep_one, g.identical) = (true, true);
             for f in set {
                 let folder = env.pretty(f.parent().unwrap_or(&f));
@@ -154,7 +156,7 @@ fn dhash(path: &Path) -> Option<(u64, (u32, u32))> {
 
 pub fn similar_images(env: &Env, p: &Progress) -> Vec<Group> {
     const MAX_DISTANCE: u32 = 6;
-    p.set_stage("Membandingkan gambar");
+    p.set_stage(t("Membandingkan gambar", "Comparing images"));
     let mut files = vec![];
     for r in roots(env) {
         user_files(&r, p, &mut |path, m| {
@@ -182,7 +184,7 @@ pub fn similar_images(env: &Env, p: &Progress) -> Vec<Group> {
         .filter(|c| c.len() > 1)
         .map(|mut c| {
             c.sort_by_key(|x| std::cmp::Reverse((x.dims.0 as u64 * x.dims.1 as u64, x.size)));
-            let mut g = Group::new(name(&c[0].path), format!("{} gambar mirip; kualitas terbaik di urutan pertama", c.len()), Safety::Review);
+            let mut g = Group::new(name(&c[0].path), tf!("{} gambar mirip; kualitas terbaik di urutan pertama", "{} similar images; best quality first", c.len()), Safety::Review);
             g.keep_one = true;
             for x in c {
                 g.push(x.path, x.size, format!("{}×{}", x.dims.0, x.dims.1));
@@ -194,9 +196,9 @@ pub fn similar_images(env: &Env, p: &Progress) -> Vec<Group> {
 
 pub fn downloads(env: &Env, p: &Progress) -> Vec<Group> {
     p.set_stage("Unduhan");
-    let mut installers = Group::new("Installer", "Biasanya tidak diperlukan setelah aplikasi terpasang.", Safety::Review);
-    let mut archives = Group::new("Arsip", "Berkas terkompresi.", Safety::Review);
-    let mut old = Group::new("Unduhan lama", "Tidak diubah lebih dari 90 hari.", Safety::Review);
+    let mut installers = Group::new(t("Installer", "Installers"), t("Biasanya tidak diperlukan setelah aplikasi terpasang.", "Usually not needed once the app is installed."), Safety::Review);
+    let mut archives = Group::new(t("Arsip", "Archives"), t("Berkas terkompresi.", "Compressed files."), Safety::Review);
+    let mut old = Group::new(t("Unduhan lama", "Old downloads"), t("Tidak diubah lebih dari 90 hari.", "Unchanged for more than 90 days."), Safety::Review);
     user_files(&env.home.join("Downloads"), p, &mut |path, m| {
         let (size, d) = (allocated(&m), days(&m));
         let g = match ext(&path).as_str() {

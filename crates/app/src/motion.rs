@@ -2,7 +2,7 @@
 //! background, or macOS is set to reduce motion, so an idle Sapu costs next to nothing.
 
 use crate::look::View;
-use crate::scene::{Pose, Scene};
+use crate::scene::{Object, Pose, Scene};
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2, vec2};
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,19 +34,35 @@ impl Stage {
         if self.still { 1.0 } else { ease((self.page - delay) / 0.38) }
     }
 
-    pub fn pose(&self, ctx: &egui::Context, view: View, at: Pos2) -> Pose {
-        let sway = if self.still { Vec2::ZERO } else { vec2((self.clock * 0.55).sin() * 0.28, (self.clock * 0.8).cos() * 0.06) };
+    /// Whether 3D objects can be drawn.
+    pub fn solid(&self) -> bool {
+        self.scene.as_ref().is_some_and(|s| s.works())
+    }
+
+    fn pose(&self, ui: &egui::Ui, view: View, object: Object, at: Pos2) -> Pose {
+        let ctx = ui.ctx();
+        // Neighbouring objects should not sway in step.
+        let clock = self.clock + object as u8 as f32 * 1.7;
+        let sway = if self.still { Vec2::ZERO } else { vec2((clock * 0.55).sin() * 0.28, (clock * 0.8).cos() * 0.06) };
         let pointer = ctx.input(|i| i.pointer.hover_pos()).filter(|_| !self.still).map_or(Vec2::ZERO, |p| (p - at) / 420.0);
-        let follow = |slot: &str, v: f32| ctx.animate_value_with_time(egui::Id::unique(("ikut", slot)), v.clamp(-1.0, 1.0), 0.35);
-        // Some objects read best from slightly above.
-        let above = match view { View::Lens => 0.62, View::Clutter | View::Cleanup => 0.26, View::Apps => 0.2, _ => 0.08 };
+        let follow = |slot: &str, v: f32| ctx.animate_value_with_time(egui::Id::unique(("ikut", slot, object as u8)), v.clamp(-1.0, 1.0), 0.35);
+        // Some objects read best from slightly above or from the side.
+        let (side, above) = match object {
+            Object::Folder | Object::Bin => (0.0, 0.26),
+            Object::Tiles | Object::Bubbles => (0.0, 0.2),
+            Object::Copies | Object::Photos => (0.35, 0.16),
+            Object::Envelope => (0.3, 0.18),
+            _ => (0.0, 0.08),
+        };
         let grow = if self.still { 1.0 } else { 1.0 - (-6.5 * self.section).exp() * (8.0 * self.section).cos() };
         Pose {
-            view,
-            time: self.clock,
+            object,
+            accent: view.skin().accent,
+            time: clock,
             work: self.work,
-            turn: [follow("x", pointer.x) * 0.55 + sway.x + if view == View::Lens { 0.6 } else { 0.0 }, above + follow("y", pointer.y) * 0.3 + sway.y],
+            turn: [side + follow("x", pointer.x) * 0.55 + sway.x, above + follow("y", pointer.y) * 0.3 + sway.y],
             grow,
+            fade: ui.opacity(),
         }
     }
 }
@@ -138,14 +154,13 @@ impl Motion {
     }
 }
 
-/// Draws the section's object, or returns false when 3D is unavailable.
-pub fn object(ui: &egui::Ui, view: View, rect: Rect) -> bool {
+/// Draws an object in a section's colours; does nothing when 3D is unavailable.
+pub fn object(ui: &egui::Ui, view: View, object: Object, rect: Rect) {
     let s = Stage::get(ui.ctx());
-    let Some(scene) = s.scene.clone() else { return false };
-    let bob = if s.still { 0.0 } else { (s.clock * 1.1).sin() * rect.height() * 0.012 };
+    let Some(scene) = s.scene.clone().filter(|s| s.works()) else { return };
+    let bob = if s.still { 0.0 } else { (s.clock * 1.1 + object as u8 as f32).sin() * rect.height() * 0.012 };
     let rect = rect.translate(vec2(0.0, bob));
-    ui.painter().add(scene.shape(rect, s.pose(ui.ctx(), view, rect.center())));
-    true
+    ui.painter().add(scene.shape(rect, s.pose(ui, view, object, rect.center())));
 }
 
 #[cfg(test)]

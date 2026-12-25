@@ -1,20 +1,20 @@
+mod bubbles;
 mod cli;
 mod gui;
+mod language;
 mod look;
 mod motion;
 mod scene;
 mod sound;
 mod tray;
-mod treemap;
-
-use clap::Parser;
 
 fn main() -> std::process::ExitCode {
-    let args = cli::Args::parse();
     let Some(env) = sapu_core::Env::detect() else {
-        eprintln!("HOME tidak diketahui");
+        eprintln!("HOME tidak diketahui / HOME is unknown");
         return 2.into();
     };
+    language::start(&env);
+    let args = cli::parse();
     let result = match args.command {
         None => gui::run(env).map_err(|e| e.to_string()),
         Some(c) => cli::run(env, c),
@@ -22,7 +22,7 @@ fn main() -> std::process::ExitCode {
     match result {
         Ok(()) => 0.into(),
         Err(e) => {
-            eprintln!("Gagal: {e}");
+            eprintln!("{}: {e}", sapu_core::lang::t("Gagal", "Failed"));
             1.into()
         }
     }

@@ -1,25 +1,35 @@
 //! The last gate before anything is removed. Independent of what scanners claim.
 
 use crate::Env;
+use crate::lang::t;
 use std::path::{Component, Path, PathBuf};
 
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
-    #[error("jalur tidak valid")]
     Malformed,
-    #[error("berkas sudah tidak ada")]
     Missing,
-    #[error("di luar lokasi yang boleh dibersihkan")]
     Outside,
-    #[error("folder penting yang dilindungi")]
     Protected,
-    #[error("sudah di Tempat Sampah; kosongkan lewat halaman Pembersihan")]
     InTrash,
-    #[error("hapus lewat halaman Aplikasi agar sisanya ikut terhapus")]
     IsApp,
-    #[error("data milik aplikasi atau macOS; gunakan halaman Pembersihan atau Aplikasi")]
     AppData,
 }
+
+impl std::fmt::Display for Refusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Refusal::Malformed => t("jalur tidak valid", "invalid path"),
+            Refusal::Missing => t("berkas sudah tidak ada", "the file no longer exists"),
+            Refusal::Outside => t("di luar lokasi yang boleh dibersihkan", "outside the places that may be cleaned"),
+            Refusal::Protected => t("folder penting yang dilindungi", "protected essential folder"),
+            Refusal::InTrash => t("sudah di Tempat Sampah; kosongkan lewat halaman Pembersihan", "already in the Trash; empty it on the Cleanup page"),
+            Refusal::IsApp => t("hapus lewat halaman Aplikasi agar sisanya ikut terhapus", "remove it on the Applications page so its leftovers go too"),
+            Refusal::AppData => t("data milik aplikasi atau macOS; gunakan halaman Pembersihan atau Aplikasi", "belongs to an app or macOS; use the Cleanup or Applications page"),
+        })
+    }
+}
+
+impl std::error::Error for Refusal {}
 
 /// Folders which must survive themselves, though their contents may be cleaned.
 const KEEP: &[&str] = &[
