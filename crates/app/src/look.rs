@@ -373,7 +373,7 @@ pub fn sphere(p: &Painter, c: Pos2, r: f32, color: Color32, hot: f32) {
     glow(p, c + vec2(0.0, r * 0.16), r * 1.16, Color32::from_black_alpha(110));
     disc(p, c, c - vec2(r * 0.34, r * 0.42), r, blend(color, Color32::WHITE, 0.42 + 0.14 * hot), blend(color, Color32::BLACK, 0.42 - 0.16 * hot));
     // Light bouncing back from below, and a soft window reflection.
-    p.add(Shape::line(arc(c, r * 0.93, TAU * 0.08, TAU * 0.32), Stroke::new((r * 0.05).max(1.0), glass(44))));
+    glow(p, c + vec2(r * 0.16, r * 0.42), r * 0.56, blend(color, Color32::WHITE, 0.3).gamma_multiply(0.32));
     glow(p, c - vec2(r * 0.36, r * 0.52), r * 0.34, glass(120));
     p.circle_stroke(c, r, Stroke::new(1.0 + 1.5 * hot, blend(color, Color32::WHITE, 0.45).gamma_multiply(0.8)));
 }

@@ -267,7 +267,8 @@ impl Sapu {
             tf!("{} siap dibersihkan", "{} ready to clean", human(bytes))
         } else {
             self.offer(t("Ulangi", "Repeat"), String::new(), Act::Care, true);
-            t("Mac Anda sudah rapi", "Your Mac is tidy").to_owned()
+            let left = CARE.iter().any(|c| self.found.get(&c.0).is_some_and(|g| !g.is_empty()));
+            if left { t("Sisanya menunggu tinjauan Anda", "The rest awaits your review") } else { t("Mac Anda sudah rapi", "Your Mac is tidy") }.to_owned()
         };
         ui.label(RichText::new(title).size(28.0).bold());
         ui.label(muted(t("Hanya cache dan log yang dipilih otomatis. Sisanya Anda yang memutuskan.", "Only caches and logs are chosen for you. The rest is your decision.")));

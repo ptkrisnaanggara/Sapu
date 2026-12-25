@@ -48,7 +48,8 @@ pub fn pack(sizes: &[f32], area: Rect) -> Vec<(Pos2, f32)> {
     if placed.is_empty() {
         return vec![];
     }
-    let scale = (area.width() / bounds.width()).min(area.height() / bounds.height());
+    // A lone bubble filling the whole map would look like a mistake.
+    let scale = (area.width() / bounds.width()).min(area.height() / bounds.height()).min(area.height() * 0.36);
     placed.into_iter().map(|(c, r)| (area.center() + (c.to_pos2() - bounds.center()) * scale, r * scale)).collect()
 }
 
