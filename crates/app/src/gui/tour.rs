@@ -89,9 +89,13 @@ impl Tour {
         if !self.began {
             go(s);
             (self.began, self.since) = (true, Instant::now());
-        } else if self.since.elapsed() > SETTLE {
+        } else if self.since.elapsed() > if *name == REAL { SETTLE * 2 } else { SETTLE } {
             let (file, saved) = (self.dir.join(format!("{name}.png")), self.saved.clone());
             if *name == REAL {
+                #[cfg(target_os = "macos")]
+                for title in menu::TITLES {
+                    eprintln!("{title}: {:?}", tray::frame(title));
+                }
                 let _ = std::process::Command::new("/usr/sbin/screencapture").arg("-x").arg(&file).status();
                 (self.next, self.began) = (self.next + 1, false);
                 return;

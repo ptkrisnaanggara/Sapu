@@ -403,7 +403,7 @@ impl Menu {
         }
         #[cfg(target_os = "macos")]
         if let Some(p) = self.place {
-            tray::dress(TITLES[n], if n == 0 { p.main } else { p.side });
+            tray::dress(TITLES[n], Rect::from_min_size(if n == 0 { p.main } else { p.side }, vec2(WIDTH, self.heights[n].round())));
         }
         if self.seen && self.focus == [false; 2] {
             // The keyboard passes from one panel to the other with a moment in between.

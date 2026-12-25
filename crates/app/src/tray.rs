@@ -62,14 +62,14 @@ pub fn quit_app(pid: u32) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{Tray, dress};
+pub use mac::{Tray, dress, frame};
 
 #[cfg(target_os = "macos")]
 mod mac {
     use super::Action;
     use eframe::egui::{self, Rect, pos2, vec2};
     use objc2_app_kit::{NSApplication, NSPopUpMenuWindowLevel, NSScreen, NSWindowCollectionBehavior};
-    use objc2_foundation::{MainThreadMarker, NSPoint};
+    use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
     use sapu_core::lang::t;
     use sapu_core::monitor;
     use std::sync::Arc;
@@ -118,25 +118,34 @@ mod mac {
     }
 
     /// Lets a panel appear on the space in use, also over full-screen apps and the Dock, and gives it a
-    /// shadow that follows its round corners. Puts its top left corner exactly at `at`, which creating the
-    /// window with that position misses by the height of a title bar.
-    pub fn dress(title: &str, at: egui::Pos2) {
+    /// shadow that follows its round corners. Also puts it exactly at `want`: macOS lowers a new window by
+    /// the height of a title bar and cuts it off above the Dock, and later sizes would have to wait for the
+    /// main window, which may be hidden.
+    pub fn dress(title: &str, want: Rect) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         for w in NSApplication::sharedApplication(mtm).windows().iter().filter(|w| w.title().to_string() == title) {
-            let want = NSWindowCollectionBehavior::MoveToActiveSpace | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle;
-            if w.collectionBehavior() != want {
-                w.setCollectionBehavior(want);
+            let behavior = NSWindowCollectionBehavior::MoveToActiveSpace | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle;
+            if w.collectionBehavior() != behavior {
+                w.setCollectionBehavior(behavior);
                 w.setHasShadow(true);
                 w.setLevel(NSPopUpMenuWindowLevel);
             }
-            if let Some(main) = NSScreen::screens(mtm).iter().next() {
-                let (f, top) = (w.frame(), main.frame().size.height - at.y as f64);
-                if (f.origin.x - at.x as f64).abs() > 0.5 || (f.origin.y + f.size.height - top).abs() > 0.5 {
-                    w.setFrameTopLeftPoint(NSPoint::new(at.x as f64, top));
-                }
+            if let Some(main) = NSScreen::screens(mtm).iter().next()
+                && frame(title).is_none_or(|f| (f.min - want.min).length() > 0.5 || (f.max - want.max).length() > 0.5)
+            {
+                let origin = NSPoint::new(want.left() as f64, main.frame().size.height - want.bottom() as f64);
+                w.setFrame_display(NSRect::new(origin, NSSize::new(want.width() as f64, want.height() as f64)), false);
             }
             w.invalidateShadow();
         }
+    }
+
+    /// Where the window with this title is, in points from the top left of the main screen.
+    pub fn frame(title: &str) -> Option<Rect> {
+        let mtm = MainThreadMarker::new()?;
+        let height = NSScreen::screens(mtm).iter().next()?.frame().size.height;
+        let f = NSApplication::sharedApplication(mtm).windows().iter().find(|w| w.title().to_string() == title)?.frame();
+        Some(Rect::from_min_size(pos2(f.origin.x as f32, (height - f.origin.y - f.size.height) as f32), vec2(f.size.width as f32, f.size.height as f32)))
     }
 
     impl Tray {
