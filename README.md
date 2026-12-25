@@ -5,15 +5,20 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 
 **[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)**
 
-![Hasil Perawatan Cerdas](docs/img/perawatan.jpg)
+![Halaman Perawatan Cerdas dengan objek sapu 3D](docs/img/mulai.jpg)
 
-| Peta Disk | Duplikat |
+| Hasil pemeriksaan | Performa |
 |---|---|
+| ![Hasil pemeriksaan](docs/img/perawatan.jpg) | ![Performa](docs/img/performa.jpg) |
+| **Peta Disk** | **Duplikat** |
 | ![Peta Disk](docs/img/peta.jpg) | ![Duplikat](docs/img/duplikat.jpg) |
 | **Aplikasi** | **Perlindungan** |
 | ![Aplikasi](docs/img/aplikasi.jpg) | ![Perlindungan](docs/img/perlindungan.jpg) |
 
 Gambar memakai data contoh.
+
+Objek 3D digambar langsung di GPU dan mengikuti kursor. Animasi berhenti saat Sapu didiamkan 10 detik, saat
+jendelanya di belakang, atau saat Reduce Motion aktif di macOS. Efek suara bisa dimatikan di kiri bawah jendela.
 
 ## Menjalankan di Mac
 

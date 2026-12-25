@@ -1,6 +1,9 @@
 mod cli;
 mod gui;
 mod look;
+mod motion;
+mod scene;
+mod sound;
 mod tray;
 mod treemap;
 

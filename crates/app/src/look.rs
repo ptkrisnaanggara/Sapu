@@ -1,5 +1,6 @@
 //! Visual language: one gradient, accent and icon per section, glass cards, and a round main button.
 
+use crate::motion::{self, Stage};
 use eframe::egui::{
     self, Align, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Layout, Margin, Mesh, Painter, Pos2,
     Rect, Response, RichText, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2,
@@ -142,6 +143,19 @@ pub fn header(ui: &mut Ui, title: &str, detail: &str) {
     ui.add_space(8.0);
 }
 
+/// Header with the section's object, for pages that show content straight away.
+pub fn header_with_object(ui: &mut Ui, view: View, title: &str, detail: &str) {
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(Vec2::splat(96.0), Sense::hover());
+        motion::object(ui, view, r.expand(12.0));
+        ui.add_space(8.0);
+        ui.vertical(|ui| {
+            ui.add_space(22.0);
+            header(ui, title, detail);
+        });
+    });
+}
+
 /// Segmented control.
 pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, all: &[(T, &str)]) {
     Frame::new().fill(Color32::from_black_alpha(50)).corner_radius(11).inner_margin(4).show(ui, |ui| {
@@ -229,6 +243,21 @@ fn arc(c: Pos2, r: f32, from: f32, to: f32) -> Vec<Pos2> {
     (0..=48).map(|i| c + Vec2::angled(from + (to - from) * i as f32 / 48.0) * r).collect()
 }
 
+/// The section's 3D object on a pool of light, or the flat emblem where 3D is unavailable.
+fn emblem(ui: &Ui, view: View, c: Pos2, r: f32, spin: Option<f32>) {
+    if Stage::get(ui.ctx()).scene.is_none() {
+        return orb(ui, view, c, r, spin);
+    }
+    let (p, a) = (ui.painter(), view.skin().accent);
+    glow(p, c, r * 2.5, blend(a, Color32::WHITE, 0.15).gamma_multiply(0.7));
+    if let Some(t) = spin {
+        for (k, from, len, alpha) in [(1.78, t * 1.9, 1.3, 170), (1.78, t * 1.9 + 3.1, 0.6, 90), (1.96, -t * 1.2, 0.8, 80)] {
+            p.add(Shape::line(arc(c, r * k, from, from + len), Stroke::new(2.5, glass(alpha))));
+        }
+    }
+    motion::object(ui, view, Rect::from_center_size(c, Vec2::splat(r * 4.3)));
+}
+
 /// Glossy sphere carrying the section's icon. `spin` turns the rings while working.
 fn orb(ui: &Ui, view: View, c: Pos2, r: f32, spin: Option<f32>) {
     let (p, a) = (ui.painter(), view.skin().accent);
@@ -251,12 +280,12 @@ fn orb(ui: &Ui, view: View, c: Pos2, r: f32, spin: Option<f32>) {
 /// Full-page introduction or progress display.
 pub fn hero(ui: &mut Ui, view: View, title: &str, detail: &str, spin: Option<f32>) {
     let space = ui.available_height();
-    let r = (space * 0.17).clamp(44.0, 84.0);
+    let r = (space * 0.19).clamp(44.0, 96.0);
     ui.vertical_centered(|ui| {
         ui.add_space((space * 0.5 - r * 2.2 - 20.0).max(4.0));
         let (area, _) = ui.allocate_exact_size(vec2(r * 3.4, r * 3.4), Sense::hover());
-        orb(ui, view, area.center(), r, spin);
-        ui.add_space(4.0);
+        emblem(ui, view, area.center(), r, spin);
+        ui.add_space(8.0);
         ui.label(RichText::new(title).size(30.0).bold());
         ui.scope(|ui| {
             ui.set_max_width(480.0);
@@ -279,6 +308,13 @@ pub fn round_button(ui: &mut Ui, c: Pos2, view: View, label: &str, sub: &str, en
     let r = R - if resp.is_pointer_button_down_on() { 3.0 } else { 0.0 };
     disc(p, c, c - vec2(0.0, r * 0.5), r, blend(a, Color32::WHITE, 0.12 * fade).gamma_multiply(fade), a.gamma_multiply(fade));
     p.circle_stroke(c, r, Stroke::new(1.5 + hot, glass((130.0 + 110.0 * hot) as u8)));
+    let stage = Stage::get(ui.ctx());
+    if enabled && spin.is_none() && !stage.still {
+        for k in 0..2 {
+            let t = (stage.clock * 0.4 + k as f32 * 0.5).fract();
+            p.circle_stroke(c, r + 22.0 * t, Stroke::new(1.5, glass((70.0 * (1.0 - t)) as u8)));
+        }
+    }
     if let Some(t) = spin {
         p.circle_stroke(c, r + 7.0, Stroke::new(3.0, glass(40)));
         p.add(Shape::line(arc(c, r + 7.0, t * 4.0, t * 4.0 + 1.9), Stroke::new(3.0, Color32::WHITE)));

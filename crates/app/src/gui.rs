@@ -1,5 +1,8 @@
 use crate::cli::Module;
 use crate::look::{self, BAD, Bold, GOOD, PANEL, View, WARN, card, glass, header, hero, meter, muted, primary, row, tabs};
+use crate::motion::{self, Motion, Stage};
+use crate::scene::Scene;
+use crate::sound::{Cue, Player};
 use crate::{tray, treemap};
 use eframe::egui::{self, Align, Align2, Color32, FontId, Frame, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
 use sapu_core::access::Access;
@@ -17,6 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+/// Its presence means sounds are off.
+const MUTE_FILE: &str = "Application Support/Sapu/senyap";
 /// Rows drawn per group; more would make long lists sluggish.
 const ROWS: usize = 200;
 
@@ -129,6 +134,11 @@ struct Sapu {
     failures: Vec<(PathBuf, String)>,
     /// Set by the page being drawn, consumed right after.
     cta: Option<Cta>,
+    motion: Motion,
+    player: Player,
+    muted: bool,
+    /// The running job was asked for by the user, so its end deserves a sound.
+    announce: bool,
 }
 
 pub fn run(env: Env) -> eframe::Result {
@@ -138,7 +148,11 @@ pub fn run(env: Env) -> eframe::Result {
             .with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false),
         ..Default::default()
     };
-    eframe::run_native("Sapu", options, Box::new(|cc| Ok(Box::new(Sapu::new(env, cc.egui_ctx.clone())))))
+    eframe::run_native("Sapu", options, Box::new(|cc| Ok(Box::new({
+        // Without usable OpenGL the app falls back to flat artwork.
+        let scene = cc.gl.as_ref().and_then(|gl| Scene::new(gl).map_err(|e| eprintln!("3D tidak tersedia: {e}")).ok());
+        Sapu::new(env, cc.egui_ctx.clone(), scene.map(Arc::new))
+    }))))
 }
 
 /// Checkbox lists shared by every module that finds files.
@@ -210,7 +224,8 @@ fn reveal(path: &std::path::Path) {
 }
 
 impl Sapu {
-    fn new(env: Env, ctx: egui::Context) -> Sapu {
+    fn new(env: Env, ctx: egui::Context, scene: Option<Arc<Scene>>) -> Sapu {
+        let muted = env.lib(MUTE_FILE).exists();
         look::theme(&ctx);
         let (tx, rx) = channel();
         let (stat_tx, stats) = channel();
@@ -234,6 +249,7 @@ impl Sapu {
             cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall,
             job: None, found: HashMap::new(), apps: None, filter: String::new(), plan: None, updates: None,
             lens: None, lens_path: vec![], cloud: None, agents: None, permissions: None, confirm: None, notice: None, failures: vec![], cta: None,
+            motion: Motion::new(scene), player: Player::new(), muted, announce: false,
         }
     }
 
@@ -335,6 +351,11 @@ impl Sapu {
                     } else {
                         Ok(format!("{} item ({}) {how}", r.removed, human(r.bytes)))
                     });
+                    if r.removed > 0 {
+                        self.motion.celebrate(&self.ctx);
+                        self.cue(Cue::Swept);
+                        self.announce = false;
+                    }
                     self.failures = r.failed;
                     // Drop what is gone; everything else stays reviewable.
                     let prune = |gs: &mut Vec<Group>| {
@@ -353,7 +374,14 @@ impl Sapu {
                     self.found.remove(&Module::Trash);
                     self.prune_lens();
                 }
-                Msg::Done => self.job = None,
+                Msg::Done => {
+                    let cancelled = self.job.take().is_some_and(|p| p.cancelled());
+                    if matches!(self.notice, Some(Err(_))) {
+                        self.cue(Cue::Problem);
+                    } else if std::mem::take(&mut self.announce) && !cancelled {
+                        self.cue(Cue::Found);
+                    }
+                }
             }
         }
     }
@@ -404,15 +432,22 @@ impl Sapu {
         ui.add_space(12.0);
         ui.spacing_mut().item_spacing.y = 3.0;
         for (v, name) in NAV {
-            if look::nav_item(ui, *v, name, self.view == *v) {
+            if look::nav_item(ui, *v, name, self.view == *v) && self.view != *v {
                 self.view = *v;
+                self.cue(Cue::Tick);
             }
         }
         if let Some(s) = &self.stat {
+            let mut sound = !self.muted;
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                ui.checkbox(&mut sound, muted("Efek suara"));
+                ui.add_space(4.0);
                 ui.label(muted(format!("{} tersisa", human(s.disk_free))));
                 ui.label(muted(format!("CPU {:.0}%   RAM {:.0}%", s.cpu, s.mem_used as f32 / s.mem_total.max(1) as f32 * 100.0)));
             });
+            if sound == self.muted {
+                self.set_muted(!sound);
+            }
         }
     }
 
@@ -443,12 +478,32 @@ impl Sapu {
         }
     }
 
+    fn cue(&self, c: Cue) {
+        if !self.muted {
+            self.player.play(c);
+        }
+    }
+
+    fn set_muted(&mut self, on: bool) {
+        self.muted = on;
+        let file = self.env.lib(MUTE_FILE);
+        // Forgetting the choice at the next start is the worst that can happen here.
+        let _ = if on {
+            std::fs::create_dir_all(file.parent().unwrap()).and_then(|_| std::fs::write(&file, b""))
+        } else {
+            std::fs::remove_file(&file)
+        };
+        self.cue(Cue::Press);
+    }
+
     fn offer(&mut self, label: &'static str, sub: String, act: Act, enabled: bool) {
         // A size of nothing is noise on a button that cannot be pressed yet.
         self.cta = Some(Cta { label, sub: if enabled { sub } else { String::new() }, act, enabled });
     }
 
     fn act(&mut self, a: Act) {
+        self.cue(Cue::Press);
+        self.announce = true;
         match a {
             Act::Scan(m) => self.scan(m),
             Act::Care => {
@@ -521,9 +576,18 @@ impl Sapu {
             self.offer("Ulangi", String::new(), Act::Care, true);
         }
         let mut go = None;
-        for tiles in CARE.chunks(3) {
+        let stage = Stage::get(ui.ctx());
+        for (line, tiles) in CARE.chunks(3).enumerate() {
             ui.columns(3, |cols| {
-                for (ui, (m, title, view)) in cols.iter_mut().zip(tiles) {
+                if let [_, _, spare] = cols && tiles.len() == 2 {
+                    let (r, _) = spare.allocate_exact_size(vec2(spare.available_width(), 158.0), Sense::hover());
+                    motion::object(spare, View::Care, egui::Rect::from_center_size(r.center(), egui::Vec2::splat(196.0)));
+                }
+                for (i, (ui, (m, title, view))) in cols.iter_mut().zip(tiles).enumerate() {
+                    // Tiles rise into place one after another while their numbers count up.
+                    let shown = stage.enter(0.07 * (line * 3 + i) as f32);
+                    ui.set_opacity(shown);
+                    ui.add_space(18.0 * (1.0 - shown));
                     let found = self.found.get(m).map(|g| (g.iter().map(Group::reclaimable).sum::<u64>(), g.iter().map(|g| g.items.len()).sum::<usize>()));
                     card(ui, |ui| {
                         ui.set_height(134.0);
@@ -535,7 +599,7 @@ impl Sapu {
                             None => ("Dilewati".to_owned(), WARN),
                             Some((_, 0)) => ("Bersih".to_owned(), GOOD),
                             Some((_, n)) if *m == Module::Threats => (format!("{n} temuan"), WARN),
-                            Some((size, _)) => (human(size), Color32::WHITE),
+                            Some((size, _)) => (human((size as f64 * shown as f64) as u64), Color32::WHITE),
                         };
                         ui.label(RichText::new(text).size(22.0).color(color).bold());
                         // Columns stretch buttons; a horizontal layout keeps their natural width.
@@ -639,7 +703,7 @@ impl Sapu {
     }
 
     fn performance(&mut self, ui: &mut Ui) {
-        header(ui, "Performa", "Atur yang berjalan otomatis dan jalankan tugas perawatan bila ada gejala.");
+        look::header_with_object(ui, View::Performance, "Performa", "Atur yang berjalan otomatis dan jalankan tugas perawatan bila ada gejala.");
         let idle = self.job.is_none();
         if self.agents.is_none() && idle {
             self.agents = Some(vec![]); // one attempt per visit, even if it fails
@@ -937,7 +1001,7 @@ impl Sapu {
             header(ui, "Kondisi Mac", "Mengumpulkan data…");
             return;
         };
-        header(ui, "Kondisi Mac", &format!("{} · menyala {} jam", s.os, s.uptime / 3600));
+        look::header_with_object(ui, View::Status, "Kondisi Mac", &format!("{} · menyala {} jam", s.os, s.uptime / 3600));
         let issues = monitor::health(s);
         if issues.is_empty() {
             ui.label(RichText::new("Tidak ada masalah yang terdeteksi.").color(GOOD));
@@ -1054,17 +1118,19 @@ impl eframe::App for Sapu {
 
         // The status page keeps updating during a job; the others show its progress.
         let job = self.job.clone().filter(|_| view != View::Status);
-        let spin = job.is_some().then(|| ctx.input(|i| i.time) as f32);
+        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
+        self.motion.frame(&ctx, view, page, job.is_some());
+        let spin = job.is_some().then(|| Stage::get(&ctx).clock);
         let top = if cfg!(target_os = "macos") { 34 } else { 18 };
         egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 24, right: 24, top, bottom: 14 })).show(ui, |ui| {
             let full = ui.max_rect();
             let dock = if job.is_some() || !matches!(view, View::Status | View::Performance) { 122.0 } else { 0.0 };
             let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full.with_max_y(full.bottom() - dock)));
+            page.set_opacity(0.25 + 0.75 * Stage::get(&ctx).enter(0.0));
             self.cta = None;
             if let Some(p) = &job {
                 hero(&mut page, view, &p.stage(), &format!("{} berkas diperiksa", p.files()), spin);
                 self.offer(if p.cancelled() { "Berhenti…" } else { "Batal" }, String::new(), Act::Cancel, !p.cancelled());
-                ctx.request_repaint_after(Duration::from_millis(33));
             } else {
                 self.notice_bar(&mut page);
                 match view {
@@ -1092,6 +1158,7 @@ impl eframe::App for Sapu {
                     self.act(c.act);
                 }
             }
+            self.motion.confetti(&ctx, egui::pos2(full.center().x, full.bottom() - 60.0));
         });
         self.confirm(&ctx);
     }
