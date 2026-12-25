@@ -23,7 +23,7 @@
   <nav aria-label="Page sections"><ul><li><a href="#mulai" style="--tile:#cc3c9c"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 12.5 11.5M10 10l4 4-3 6-7-7z"/></svg></i><span>Smart Care</span></a></li><li><a href="#pembersihan" style="--tile:#149668"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 11v5.5M13.5 11v5.5"/></svg></i><span>Cleanup</span></a></li><li><a href="#perlindungan" style="--tile:#d63a64"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.5-3 7.3-7 9-4-1.7-7-4.5-7-9V6zM9 12l2.200 2.200L15.200 10"/></svg></i><span>Protection</span></a></li><li><a href="#performa" style="--tile:#cc6420"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.500 3 6 13.500h5L10 21l8-11h-5.200z"/></svg></i><span>Performance</span></a></li><li><a href="#aplikasi" style="--tile:#3a74e8"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h6v6h-6zM13.500 4.5h6v6h-6zM4.5 13.500h6v6h-6zM13.500 13.500h6v6h-6z"/></svg></i><span>Applications</span></a></li><li><a href="#berkas" style="--tile:#12899e"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 18.500v-13h6l2 2.500h9v10.500zM3.500 11h17"/></svg></i><span>My Files</span></a></li><li><a href="#peta" style="--tile:#855cec"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="10" r="5.500"/><circle cx="17.500" cy="15.500" r="3.500"/><circle cx="17.500" cy="6" r="2"/></svg></i><span>Disk Map</span></a></li><li><a href="#cloud" style="--tile:#2284c4"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.500a4 4 0 0 1-.4-8 5.500 5.500 0 0 1 10.700 1A3.600 3.600 0 0 1 17 18.500z"/></svg></i><span>Cloud</span></a></li><li><a href="#kondisi" style="--tile:#5878ac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12.500h4l2.500-7 4.5 13 2.500-6H21"/></svg></i><span>Mac Status</span></a></li></ul><ul class="more"><li><a href="#aman" style="--tile:#6a4fc8"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></svg></i><span>Safety</span></a></li><li><a href="#pasang" style="--tile:#b8389a"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/></svg></i><span>Install</span></a></li><li><a href="about/" data-for="tentang" style="--tile:#a83e9e"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.5v4.5M12 8v.1"/></svg></i><span>About Sapu</span></a></li></ul></nav>
   <div class="foot">
     <div class="lang" role="group" aria-label="Language"><a href="../" hreflang="id" lang="id">Indonesia</a><a href="./" hreflang="en" lang="en" aria-current="page">English</a></div>
-    <a class="get" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Download for Mac</a>
+    <a class="get" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.pkg">Download for Mac</a>
     <a class="code" href="https://github.com/ptkrisnaanggara/Sapu">Code on GitHub</a>
   </div>
 </aside>
@@ -33,7 +33,7 @@
     <div class="obj" data-kind="0" data-accent=".93,.32,.74"><img src="../img/situs/sapu.webp" width="380" height="380" alt=""></div>
     <h1>Clean your Mac without guessing</h1>
     <p>Sapu shows what is filling your disk and why. You decide what goes.</p>
-    <a class="orb" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip" aria-label="Download Sapu for Mac"><b>Download</b><small>for Mac</small></a>
+    <a class="orb" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.pkg" aria-label="Download Sapu for Mac"><b>Download</b><small>for Mac</small></a>
     <p class="need">Free and open source. macOS 11 or later, Apple Silicon and Intel.<br><a href="#pasang">How to open it the first time</a></p>
   </section>
 
@@ -90,7 +90,7 @@
       <div><dt>Trash comes first</dt><dd>Only the contents of the Trash and system caches you pick yourself are deleted permanently.</dd></div>
       <div><dt>Important data is locked</dt><dd>Sapu cannot remove Keychain, SSH keys, cloud folders, or anything inside your Photos library.</dd></div>
       <div><dt>Checked twice</dt><dd>Every file is checked again right before it is removed, including the contents of duplicates.</dd></div>
-      <div><dt>No tracking</dt><dd>Sapu only goes online when you ask it to check for or install app updates.</dd></div>
+      <div><dt>No tracking</dt><dd>Sapu only goes online when you ask it to, for app updates or a speed test.</dd></div>
       <div><dt>It keeps a record</dt><dd>Everything removed is logged on your Mac.</dd></div>
     </dl>
   </section>
@@ -98,10 +98,11 @@
   <section id="pasang" class="plain">
     <h2>Install Sapu</h2>
     <ol class="steps">
-      <li class="slab"><a href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Download Sapu-macos.zip</a>, then open it.</li>
-      <li class="slab">Move <strong>Sapu.app</strong> to your Applications folder, then open it.</li>
+      <li class="slab"><a href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.pkg">Download Sapu-macos.pkg</a>, then open it.</li>
       <li class="slab">macOS will block it because Sapu is not notarized by Apple. Open <strong>System Settings › Privacy &amp; Security</strong>, then click <strong>Open Anyway</strong>.</li>
+      <li class="slab">Follow the installer. Sapu goes into your Applications folder and opens right away.</li>
     </ol>
+    <p>Sapu opens whenever you log in, showing only its menu bar icon. Turn this off under the gear icon in its panel.</p>
     <p>Sapu is an early version. Review the files before removing them, and make sure you have a backup. Found a problem? <a href="https://github.com/ptkrisnaanggara/Sapu/issues">Report it on GitHub</a>.</p>
     <h3>Build from source</h3>
     <p>You need <a href="https://rustup.rs">Rust</a> and the Xcode Command Line Tools.</p>

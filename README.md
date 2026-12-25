@@ -33,11 +33,16 @@ Bahasa dan efek suara diatur di kiri bawah jendela. Awalnya Sapu mengikuti bahas
 
 ## Mengunduh
 
-**[Unduh Sapu untuk Mac](https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip)** (macOS 11 atau lebih baru, Apple Silicon dan Intel)
+**[Unduh Sapu untuk Mac](https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.pkg)** (macOS 11 atau lebih baru, Apple Silicon dan Intel)
 
-1. Buka `Sapu-macos.zip`, lalu pindahkan `Sapu.app` ke folder Applications.
-2. Buka Sapu. macOS akan memblokirnya karena aplikasi ini belum dinotarisasi Apple.
-3. Buka System Settings › Privacy & Security, lalu klik **Open Anyway**.
+1. Buka `Sapu-macos.pkg`. macOS akan memblokirnya karena belum dinotarisasi Apple.
+2. Buka System Settings › Privacy & Security, lalu klik **Open Anyway**.
+3. Ikuti pemasangnya. Sapu masuk ke folder Applications dan langsung terbuka.
+
+Sapu terbuka setiap kali Anda login, hanya sebagai ikon di menu bar. Untuk mematikannya, buka panel Sapu, klik ikon
+roda gigi, lalu matikan **Buka saat login**.
+
+Tanpa pemasang, `Sapu.app` juga tersedia dalam `Sapu-macos.zip`.
 
 Versi lain dan checksum SHA-256 ada di [halaman Releases](https://github.com/ptkrisnaanggara/Sapu/releases).
 
@@ -46,6 +51,7 @@ Versi lain dan checksum SHA-256 ada di [halaman Releases](https://github.com/ptk
 ```sh
 cargo run --release              # membuka aplikasi
 ./scripts/bundle-macos.sh        # membuat dist/Sapu.app
+./scripts/pkg-macos.sh           # membuat pemasangnya, dist/Sapu-macos.pkg
 ```
 
 Beri izin **Full Disk Access** di System Settings › Privacy & Security agar Mail, Safari,
