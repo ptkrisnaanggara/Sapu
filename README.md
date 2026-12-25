@@ -13,7 +13,7 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 |---|---|
 | ![Hasil pemeriksaan](docs/img/0.1.1/perawatan.jpg) | ![Peta Disk dengan gelembung 3D](docs/img/0.1.1/peta.jpg) |
 | **Pembersihan** | **Kondisi Mac** |
-| ![Pembersihan](docs/img/0.1.1/pembersihan.jpg) | ![Kondisi Mac](docs/img/0.1.1/kondisi.jpg) |
+| ![Pembersihan](docs/img/0.1.1/pembersihan.jpg) | ![Kondisi Mac](docs/img/0.1.1/kondisi-mac.jpg) |
 | **Performa** | **Duplikat** |
 | ![Performa](docs/img/0.1.1/performa.jpg) | ![Duplikat](docs/img/0.1.1/duplikat.jpg) |
 | **Aplikasi** | **Perlindungan** |
