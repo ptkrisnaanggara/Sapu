@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 app=dist/Sapu.app
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp LICENSE crates/app/assets/Inter-LICENSE.txt crates/app/assets/Sapu.icns "$app/Contents/Resources/"
+cp LICENSE PIHAK-KETIGA.txt crates/app/assets/Inter-LICENSE.txt crates/app/assets/Sapu.icns "$app/Contents/Resources/"
 if [ "${SAPU_UNIVERSAL:-}" = 1 ]; then
   rustup target add aarch64-apple-darwin x86_64-apple-darwin
   cargo build --release -p sapu --target aarch64-apple-darwin --target x86_64-apple-darwin
@@ -29,6 +29,7 @@ cat > "$app/Contents/Info.plist" <<P
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
+  <key>NSHumanReadableCopyright</key><string>© 2026 Krisna Anggara. MIT License.</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

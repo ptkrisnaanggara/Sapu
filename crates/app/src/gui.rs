@@ -29,7 +29,7 @@ const MUTE_FILE: &str = "Application Support/Sapu/senyap";
 /// Rows drawn per group; more would make long lists sluggish.
 const ROWS: usize = 200;
 
-const NAV: [View; 9] = [View::Care, View::Cleanup, View::Protection, View::Performance, View::Apps, View::Clutter, View::Lens, View::Cloud, View::Status];
+const NAV: [View; 10] = [View::Care, View::Cleanup, View::Protection, View::Performance, View::Apps, View::Clutter, View::Lens, View::Cloud, View::Status, View::About];
 const CARE: [(Module, View); 5] = [
     (Module::Junk, View::Cleanup),
     (Module::Ai, View::Cleanup),
@@ -40,6 +40,8 @@ const CARE: [(Module, View); 5] = [
 
 #[derive(Clone, Copy, PartialEq)]
 enum ProtectionTab { Threats, Privacy, Permissions }
+#[derive(Clone, Copy, PartialEq)]
+enum AboutTab { Sapu, Terms, Privacy, Licenses }
 #[derive(Clone, Copy, PartialEq)]
 enum AppsTab { Uninstall, Updates, Leftovers }
 
@@ -99,6 +101,7 @@ struct Sapu {
     clutter: Module,
     protection: ProtectionTab,
     apps_tab: AppsTab,
+    about_tab: AboutTab,
     job: Option<Arc<Progress>>,
     found: HashMap<Module, Vec<Group>>,
     apps: Option<Vec<Installed>>,
@@ -183,7 +186,7 @@ impl Sapu {
         Sapu {
             lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, quitting: false,
             ctx, tx, rx, stats, stat: None, cpu_history: vec![], view: View::Care,
-            cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall,
+            cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall, about_tab: AboutTab::Sapu,
             job: None, found: HashMap::new(), apps: None, filter: String::new(), plan: None, updates: None,
             lens: None, lens_path: vec![], cloud: None, agents: None, permissions: None, confirm: None, notice: None, failures: vec![], cta: None, tools: vec![], icons: HashMap::new(),
             tour: tour::Tour::requested(&env),
@@ -466,9 +469,9 @@ impl eframe::App for Sapu {
         egui::Panel::left("nav").exact_size(228.0).resizable(false).show_separator_line(false)
             .frame(Frame::new().fill(Color32::from_black_alpha(74)).inner_margin(12)).show(ui, |ui| self.sidebar(ui));
 
-        // The status page keeps updating during a job; the others show its progress.
-        let job = self.job.clone().filter(|_| view != View::Status);
-        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
+        // These pages stay readable during a job; the others show its progress.
+        let job = self.job.clone().filter(|_| !matches!(view, View::Status | View::About));
+        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, self.about_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
         self.motion.frame(&ctx, view, page, job.is_some());
         let spin = job.is_some().then(|| Stage::get(&ctx).clock);
         egui::Panel::top("alat").exact_size(52.0).resizable(false).show_separator_line(false)
@@ -476,7 +479,7 @@ impl eframe::App for Sapu {
         self.tools.clear();
         egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 18, right: 18, top: 0, bottom: 14 })).show(ui, |ui| {
             let full = ui.max_rect();
-            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance) { 116.0 } else { 0.0 };
+            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance | View::About) { 116.0 } else { 0.0 };
             let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full.with_max_y(full.bottom() - dock)));
             page.set_opacity(0.25 + 0.75 * Stage::get(&ctx).enter(0.0));
             self.cta = None;
@@ -487,7 +490,7 @@ impl eframe::App for Sapu {
             } else {
                 page.add_space(14.0);
                 self.notice_bar(&mut page);
-                egui::ScrollArea::vertical().id_salt(view as u8).auto_shrink(false).show(&mut page, |ui| {
+                egui::ScrollArea::vertical().id_salt((view as u8, if view == View::About { self.about_tab as u8 } else { 0 })).auto_shrink(false).show(&mut page, |ui| {
                     // Room for card shadows, which the scroll area would cut off.
                     Frame::new().inner_margin(Margin { left: 6, right: 12, top: 2, bottom: 16 }).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 10.0;
@@ -501,6 +504,7 @@ impl eframe::App for Sapu {
                             View::Lens => self.lens(ui),
                             View::Cloud => self.cloud(ui),
                             View::Status => self.status(ui),
+                            View::About => self.about(ui),
                         }
                     });
                 });

@@ -25,6 +25,10 @@ const STEPS: &[Step] = &[
     ("peta", |s| s.act(Act::Home)),
     ("cloud", |s| { s.view = View::Cloud; s.act(Act::Cloud) }),
     ("kondisi", |s| s.view = View::Status),
+    ("tentang", |s| s.view = View::About),
+    ("ketentuan", |s| s.about_tab = AboutTab::Terms),
+    ("privasi", |s| s.about_tab = AboutTab::Privacy),
+    ("lisensi", |s| s.about_tab = AboutTab::Licenses),
 ];
 
 pub struct Tour {

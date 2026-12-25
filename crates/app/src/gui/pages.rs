@@ -182,6 +182,7 @@ impl Sapu {
                     View::Protection => tabs(ui, &mut self.protection, &[(ProtectionTab::Threats, about(Module::Threats).0), (ProtectionTab::Privacy, about(Module::Privacy).0), (ProtectionTab::Permissions, t("Izin aplikasi", "App permissions"))]),
                     View::Apps => tabs(ui, &mut self.apps_tab, &[(AppsTab::Uninstall, t("Hapus aplikasi", "Uninstall")), (AppsTab::Updates, t("Pembaruan", "Updates")), (AppsTab::Leftovers, about(Module::Leftovers).0)]),
                     View::Clutter => tabs(ui, &mut self.clutter, &named(&[Module::Large, Module::Duplicates, Module::Similar, Module::Downloads])),
+                    View::About => tabs(ui, &mut self.about_tab, &[(AboutTab::Sapu, t("Tentang", "About")), (AboutTab::Terms, t("Ketentuan", "Terms")), (AboutTab::Privacy, t("Privasi", "Privacy")), (AboutTab::Licenses, t("Lisensi", "Licenses"))]),
                     v => { ui.label(RichText::new(v.name()).size(16.0).bold()); }
                 }
             });
@@ -867,6 +868,78 @@ impl Sapu {
                 });
             }
         });
+    }
+
+    pub(super) fn about(&mut self, ui: &mut Ui) {
+        use crate::about::{self, Part};
+        let texts = |ui: &mut Ui, parts: &[Part]| for [title, body] in parts {
+            card(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.label(RichText::new(t(title.0, title.1)).size(15.0).bold());
+                ui.label(muted(t(body.0, body.1)).size(13.5));
+            });
+        };
+        match self.about_tab {
+            AboutTab::Sapu => {
+                let detail = t("Pembersih Mac sumber terbuka yang menunjukkan alasannya sebelum membuang.", "An open source Mac cleaner that shows its reasons before removing anything.");
+                summary(ui, View::About, Object::Broom, "Sapu", detail, |ui| {
+                    ui.horizontal(|ui| {
+                        badge(ui, &tf!("Versi {}", "Version {}", env!("CARGO_PKG_VERSION")), GOOD);
+                        badge(ui, t("Gratis, lisensi MIT", "Free, MIT license"), GOOD);
+                    });
+                });
+                for (name, value, button, url) in [
+                    (t("Dibuat oleh", "Made by"), "Krisna Anggara", t("Buka profil", "Open profile"), about::MAKER),
+                    (t("Kode sumber", "Source code"), "github.com/ptkrisnaanggara/Sapu", t("Buka GitHub", "Open GitHub"), about::REPO),
+                    (t("Situs", "Website"), "ptkrisnaanggara.github.io/Sapu", t("Buka situs", "Open website"), about::SITE),
+                    (t("Masalah atau saran", "Problems or ideas"), t("Laporkan lewat GitHub Issues", "Report them on GitHub Issues"), t("Laporkan", "Report"), about::ISSUES),
+                ] {
+                    card(ui, |ui| look::row_of(ui, 38.0, |ui| look::two_lines(ui, |ui| { ui.label(RichText::new(name).bold()); }, muted(value)), |ui| {
+                        if ui.button(button).clicked() {
+                            about::open(url);
+                        }
+                    }));
+                }
+                card(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(muted(t("© 2026 Krisna Anggara. Ditulis dengan Rust dan egui, memakai font Inter.", "© 2026 Krisna Anggara. Written in Rust with egui, set in Inter.")));
+                    ui.label(muted(t("Sapu proyek mandiri dan tidak berafiliasi dengan Apple atau MacPaw.", "Sapu is an independent project, not affiliated with Apple or MacPaw.")));
+                });
+            }
+            AboutTab::Terms => {
+                texts(ui, about::TERMS);
+                ui.label(muted(t(about::SINCE.0, about::SINCE.1)));
+            }
+            AboutTab::Privacy => {
+                texts(ui, about::PRIVACY);
+                ui.label(muted(t(about::SINCE.0, about::SINCE.1)));
+            }
+            AboutTab::Licenses => {
+                card(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(RichText::new("Sapu").size(15.0).bold());
+                    // The file wraps its lines for a fixed width; only blank lines separate paragraphs.
+                    for p in about::LICENSE.split("\n\n") {
+                        ui.label(muted(p.replace('\n', " ").trim()));
+                    }
+                });
+                card(ui, |ui| {
+                    let [title, body] = about::LICENSES;
+                    look::row(ui, |ui| { ui.label(RichText::new(t(title.0, title.1)).size(15.0).bold()); }, |ui| {
+                        if ui.button(t("Buka teks lengkap", "Open full texts")).clicked() {
+                            about::open(about::NOTICES);
+                        }
+                    });
+                    ui.label(muted(t(body.0, body.1)).size(13.5));
+                    ui.add_space(6.0);
+                    ui.spacing_mut().interact_size.y = 20.0;
+                    for line in std::iter::once("Inter\tOFL-1.1").chain(about::LIBRARIES.lines()) {
+                        let (name, license) = line.split_once('\t').unwrap_or((line, ""));
+                        look::row(ui, |ui| { ui.label(name); }, |ui| { ui.label(muted(license)); });
+                    }
+                });
+            }
+        }
     }
 
     pub(super) fn confirm(&mut self, ctx: &egui::Context) {

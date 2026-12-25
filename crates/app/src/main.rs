@@ -1,3 +1,4 @@
+mod about;
 mod bubbles;
 mod cli;
 mod gui;

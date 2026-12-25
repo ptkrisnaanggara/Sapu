@@ -5,27 +5,38 @@ const still = matchMedia("(prefers-reduced-motion:reduce)");
 // The language links keep the reader's place and remember the choice.
 for (const a of document.querySelectorAll(".lang a")) a.addEventListener("click", () => {
   try { localStorage.setItem("bahasa", a.lang); } catch {}
-  a.hash = current === "mulai" ? "" : current;
+  a.hash = place === sections[0].id ? "" : place;
 });
 
-const links = new Map([...document.querySelectorAll("aside li a")].map(a => [a.hash.slice(1), a]));
+const links = new Map([...document.querySelectorAll("aside li a")].map(a => [a.dataset.for ?? a.hash.slice(1), a]));
 const skins = new Map([...document.querySelectorAll(".skins div")].map(d => [d.dataset.for, d]));
 const sections = [...document.querySelectorAll("main section")];
-let current;
+const tabs = [...document.querySelectorAll(".tabs a")];
+let current, place = "";
+const mark = (a, on) => on ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
 function follow() {
   const line = innerHeight * .45, end = scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
   const at = end ? sections.at(-1) : sections.findLast(s => s.getBoundingClientRect().top <= line) ?? sections[0];
   const id = at.dataset.skin ?? at.id;
+  if (at.id !== place) {
+    place = at.id;
+    for (const a of tabs) mark(a, a.hash.slice(1) === place);
+  }
   if (id === current) return;
   current = id;
   for (const [k, d] of skins) d.classList.toggle("on", k === id);
-  for (const [k, a] of links) k === id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
-  const nav = document.querySelector("aside nav"), a = links.get(id);
+  for (const [k, a] of links) mark(a, k === id);
+  center();
+}
+// On narrow screens the sidebar is a strip that scrolls sideways.
+function center() {
+  const nav = document.querySelector("aside nav"), a = links.get(current);
   if (nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - nav.clientWidth / 2 + a.offsetWidth / 2, behavior: still.matches ? "auto" : "smooth" });
 }
 addEventListener("scroll", follow, { passive: true });
 addEventListener("resize", follow);
 follow();
+document.fonts.ready.then(center);
 
 // The app's own shader (docs/scene.frag is a copy of crates/app/src/scene.frag), drawn by one shared
 // WebGL canvas and copied to each object in view.

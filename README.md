@@ -114,4 +114,6 @@ Uji: `cargo test`
 
 ## Lisensi
 
-[MIT](LICENSE). Font [Inter](https://rsms.me/inter/) disertakan dengan lisensi SIL OFL 1.1 (`crates/app/assets/Inter-LICENSE.txt`).
+[MIT](LICENSE), © 2026 Krisna Anggara. [Ketentuan pemakaian](https://ptkrisnaanggara.github.io/Sapu/tentang/#ketentuan) dan [privasi](https://ptkrisnaanggara.github.io/Sapu/tentang/#privasi) ada di situs dan di halaman Tentang Sapu di aplikasi.
+
+Teks lisensi semua pustaka yang dipakai ada di [PIHAK-KETIGA.txt](PIHAK-KETIGA.txt); perbarui dengan `python3 scripts/lisensi.py` setelah mengubah dependensi. Font [Inter](https://rsms.me/inter/) disertakan dengan lisensi SIL OFL 1.1 (`crates/app/assets/Inter-LICENSE.txt`).
