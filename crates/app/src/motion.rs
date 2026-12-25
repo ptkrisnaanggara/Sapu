@@ -22,6 +22,8 @@ pub struct Stage {
     pub page: f32,
     pub work: f32,
     pub still: bool,
+    /// Some 3D object is still missing from the picture.
+    pub incomplete: bool,
 }
 
 impl Stage {
@@ -115,6 +117,12 @@ impl Motion {
             self.active = now;
         }
         let s = &mut self.stage;
+        // Painting happens after this function, so the mark tells about the previous frame. Without a
+        // repaint here, an object could stay missing once the animation rests.
+        s.incomplete = s.scene.as_ref().is_some_and(|s| s.take_waiting());
+        if s.incomplete || self.page.1 == now {
+            ctx.request_repaint_after(FRAME);
+        }
         (s.section, s.page) = ((now - self.section.1) as f32, (now - self.page.1) as f32);
         s.work = ctx.animate_bool_with_time(egui::Id::unique("bekerja"), working, 0.5);
         let entering = !s.still && (s.section < 1.2 || s.page < 1.2);

@@ -46,7 +46,7 @@ impl Tour {
 
     pub fn step(&mut self, s: &mut Sapu) {
         s.ctx.request_repaint();
-        if s.job.is_some() || !self.saved.load(Relaxed) {
+        if s.job.is_some() || !self.saved.load(Relaxed) || Stage::get(&s.ctx).incomplete {
             self.since = Instant::now();
             return;
         }

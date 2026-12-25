@@ -29,6 +29,8 @@ pub struct Scene {
     vertices: glow::VertexArray,
     programs: Mutex<(HashMap<Object, glow::Program>, Option<Instant>)>,
     broken: AtomicBool,
+    /// An object was left out of the last frame because its turn to compile had not come.
+    waiting: AtomicBool,
 }
 
 const VERTEX: &str = "out vec2 uv;
@@ -69,12 +71,17 @@ impl Scene {
     pub fn new(gl: &glow::Context) -> Option<Scene> {
         // SAFETY: as in `compile`.
         let vertices = unsafe { gl.create_vertex_array() }.ok()?;
-        Some(Scene { vertices, programs: Default::default(), broken: AtomicBool::new(false) })
+        Some(Scene { vertices, programs: Default::default(), broken: AtomicBool::new(false), waiting: AtomicBool::new(false) })
     }
 
     /// False on drivers without GLSL 3.30; callers then use the flat artwork.
     pub fn works(&self) -> bool {
         !self.broken.load(Relaxed)
+    }
+
+    /// Whether another frame is needed to complete the picture. Resets the mark.
+    pub fn take_waiting(&self) -> bool {
+        self.waiting.swap(false, Relaxed)
     }
 
     fn draw(&self, gl: &glow::Context, pose: Pose, pixels: f32) {
@@ -83,7 +90,11 @@ impl Scene {
         let program = match programs.entry(pose.object) {
             Entry::Occupied(p) => *p.get(),
             Entry::Vacant(place) => {
-                if !self.works() || last.is_some_and(|t| t.elapsed() < Duration::from_millis(30)) {
+                if !self.works() {
+                    return;
+                }
+                if last.is_some_and(|t| t.elapsed() < Duration::from_millis(30)) {
+                    self.waiting.store(true, Relaxed);
                     return;
                 }
                 let start = Instant::now();
