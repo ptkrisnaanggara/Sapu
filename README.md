@@ -7,17 +7,17 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 
 **[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)** · Antarmuka bahasa Indonesia dan Inggris
 
-![Halaman Perawatan Cerdas dengan objek sapu 3D](docs/img/mulai.jpg)
+![Halaman Perawatan Cerdas dengan objek sapu 3D](docs/img/layar-mulai.jpg)
 
 | Hasil pemeriksaan | Peta Disk |
 |---|---|
-| ![Hasil pemeriksaan](docs/img/perawatan.jpg) | ![Peta Disk dengan gelembung 3D](docs/img/peta.jpg) |
+| ![Hasil pemeriksaan](docs/img/layar-perawatan.jpg) | ![Peta Disk dengan gelembung 3D](docs/img/layar-peta.jpg) |
 | **Pembersihan** | **Kondisi Mac** |
-| ![Pembersihan](docs/img/pembersihan.jpg) | ![Kondisi Mac](docs/img/kondisi.jpg) |
+| ![Pembersihan](docs/img/layar-pembersihan.jpg) | ![Kondisi Mac](docs/img/layar-kondisi.jpg) |
 | **Performa** | **Duplikat** |
-| ![Performa](docs/img/performa.jpg) | ![Duplikat](docs/img/duplikat.jpg) |
+| ![Performa](docs/img/layar-performa.jpg) | ![Duplikat](docs/img/layar-duplikat.jpg) |
 | **Aplikasi** | **Perlindungan** |
-| ![Aplikasi](docs/img/aplikasi.jpg) | ![Perlindungan](docs/img/perlindungan.jpg) |
+| ![Aplikasi](docs/img/layar-aplikasi.jpg) | ![Perlindungan](docs/img/layar-perlindungan.jpg) |
 
 Gambar memakai data contoh.
 
