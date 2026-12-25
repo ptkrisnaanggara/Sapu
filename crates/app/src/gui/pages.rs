@@ -730,14 +730,13 @@ impl Sapu {
             let enter = child.is_some_and(|c| !c.children.is_empty());
             let picked = child.is_some_and(|c| c.path.ancestors().any(|a| self.lens_picked.contains_key(a)));
             let resp = ui.interact(Rect::from_center_size(c, Vec2::splat(r * 1.8)), ui.scope_id().with(("map", i)), if enter { Sense::click() } else { Sense::hover() });
-            let float = if stage.still { 0.0 } else { (stage.clock * 0.9 + i as f32 * 1.9).sin() * (r * 0.02).min(1.6) };
-            let (c, r) = (c + vec2(0.0, float), r * stage.enter(0.03 * i as f32));
             if resp.hovered() && child.is_some() {
                 over = Some(i);
             }
-            let hot = ui.ctx().animate_bool(resp.id, resp.hovered() || from_list == Some(i));
+            let hot = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || from_list == Some(i), 0.18);
+            let r = r * stage.enter(0.03 * i as f32) * (1.0 + 0.025 * hot);
             let color = if child.is_some_and(|c| c.is_dir) { hue(i) } else { Color32::from_rgb(134, 138, 176) };
-            look::sphere(ui.painter(), c, r, color, hot);
+            look::sphere(ui, c, r, color, hot);
             if picked {
                 ui.painter().circle_stroke(c, r + 2.5, Stroke::new(3.0, Color32::WHITE));
             }

@@ -7,6 +7,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Vec2, vec2};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// While something is being used or entering, and otherwise.
+const SMOOTH: Duration = Duration::from_millis(16);
 const FRAME: Duration = Duration::from_millis(33);
 const AWAY: f64 = 10.0;
 const PARTY: f32 = 2.2;
@@ -129,7 +131,7 @@ impl Motion {
         let moving = !s.still && focused && now - self.active < AWAY;
         if moving || entering || working {
             s.clock += dt * if s.still { 0.0 } else { 1.0 + 2.2 * s.work };
-            ctx.request_repaint_after(FRAME);
+            ctx.request_repaint_after(if entering || now - self.active < 1.5 && !working { SMOOTH } else { FRAME });
         }
         ctx.data_mut(|d| d.insert_temp(egui::Id::unique("panggung"), s.clone()));
     }
@@ -168,7 +170,22 @@ pub fn object(ui: &egui::Ui, view: View, object: Object, rect: Rect) {
     let Some(scene) = s.scene.clone().filter(|s| s.works()) else { return };
     let bob = if s.still { 0.0 } else { (s.clock * 1.1 + object as u8 as f32).sin() * rect.height() * 0.012 };
     let rect = rect.translate(vec2(0.0, bob));
-    ui.painter().add(scene.shape(rect, s.pose(ui, view, object, rect.center())));
+    ui.painter().add(scene.shape(rect, ui.ctx().content_rect(), s.pose(ui, view, object, rect.center())));
+}
+
+/// Glass bubble or domed button of radius `r`. `size` below 1 presses it in. False when 3D is unavailable.
+pub fn orb(ui: &egui::Ui, object: Object, c: Pos2, r: f32, accent: Color32, hot: f32, size: f32) -> bool {
+    let s = Stage::get(ui.ctx());
+    let Some(scene) = s.scene.clone().filter(|s| s.works()) else { return false };
+    // The light follows the pointer a little, and otherwise wanders slowly.
+    let ctx = ui.ctx();
+    let pointer = ctx.input(|i| i.pointer.hover_pos()).filter(|_| !s.still).map_or(Vec2::ZERO, |p| (p - c) / 500.0);
+    let follow = |slot: &str, v: f32| ctx.animate_value_with_time(egui::Id::unique(("cahaya", slot)), v.clamp(-1.0, 1.0), 0.3);
+    let light = vec2(follow("x", pointer.x), follow("y", pointer.y));
+    let wander = if s.still { Vec2::ZERO } else { vec2((s.clock * 0.5 + c.x).sin(), (s.clock * 0.37 + c.y).cos()) * 0.16 };
+    let pose = Pose { object, accent, time: s.clock, work: hot, turn: [wander.x - light.x * 0.5, wander.y + light.y * 0.5], grow: size, fade: ui.opacity() };
+    ui.painter().add(scene.shape(Rect::from_center_size(c, Vec2::splat(r * 3.0)), ctx.content_rect(), pose));
+    true
 }
 
 #[cfg(test)]

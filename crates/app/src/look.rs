@@ -368,13 +368,14 @@ pub fn chevron(ui: &mut Ui, open: f32) {
     ui.painter().add(Shape::line(pts.to_vec(), Stroke::new(1.8, SOFT)));
 }
 
-/// Shaded sphere for the disk map.
-pub fn sphere(p: &Painter, c: Pos2, r: f32, color: Color32, hot: f32) {
+/// Glass bubble for the disk map.
+pub fn sphere(ui: &Ui, c: Pos2, r: f32, color: Color32, hot: f32) {
+    if motion::orb(ui, Object::Orb, c, r, color, hot, 1.0) {
+        return;
+    }
+    let p = ui.painter();
     glow(p, c + vec2(0.0, r * 0.16), r * 1.16, Color32::from_black_alpha(110));
     disc(p, c, c - vec2(r * 0.34, r * 0.42), r, blend(color, Color32::WHITE, 0.42 + 0.14 * hot), blend(color, Color32::BLACK, 0.42 - 0.16 * hot));
-    // Light bouncing back from below, and a soft window reflection.
-    glow(p, c + vec2(r * 0.16, r * 0.42), r * 0.56, blend(color, Color32::WHITE, 0.3).gamma_multiply(0.32));
-    glow(p, c - vec2(r * 0.36, r * 0.52), r * 0.34, glass(120));
     p.circle_stroke(c, r, Stroke::new(1.0 + 1.5 * hot, blend(color, Color32::WHITE, 0.45).gamma_multiply(0.8)));
 }
 
@@ -551,7 +552,7 @@ pub fn hero(ui: &mut Ui, view: View, object: Object, title: &str, detail: &str, 
 
 /// The one main action of a page.
 pub fn round_button(ui: &mut Ui, c: Pos2, view: View, label: &str, sub: &str, enabled: bool, spin: Option<f32>) -> Response {
-    const R: f32 = 45.0;
+    const R: f32 = 47.0;
     let rect = Rect::from_center_size(c, Vec2::splat(R * 2.0));
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let resp = ui.interact(rect, ui.scope_id().with("utama"), sense);
@@ -559,10 +560,14 @@ pub fn round_button(ui: &mut Ui, c: Pos2, view: View, label: &str, sub: &str, en
     let hot = ui.ctx().animate_bool(resp.id, enabled && (resp.hovered() || resp.has_focus()));
     let (p, a) = (ui.painter(), view.skin().accent);
     let fade = if enabled { 1.0 } else { 0.55 };
-    glow(p, c, R * (1.75 + 0.25 * hot), blend(a, Color32::WHITE, 0.25).gamma_multiply((0.65 + 0.3 * hot) * fade));
-    let r = R - if resp.is_pointer_button_down_on() { 3.0 } else { 0.0 };
-    disc(p, c, c - vec2(0.0, r * 0.5), r, blend(a, Color32::WHITE, 0.12 * fade).gamma_multiply(fade), a.gamma_multiply(fade));
-    p.circle_stroke(c, r, Stroke::new(1.5 + hot, glass((130.0 + 110.0 * hot) as u8)));
+    let down = ui.ctx().animate_value_with_time(resp.id.with("tekan"), if resp.is_pointer_button_down_on() { 1.0 } else { 0.0 }, 0.09);
+    let r = R * (1.0 + 0.035 * hot - 0.07 * down);
+    let tint = if enabled { a } else { blend(a, Color32::from_rgb(78, 72, 104), 0.55) };
+    if !motion::orb(ui, Object::Button, c, R, tint, hot * (1.0 - down), r / R) {
+        glow(p, c, R * (1.75 + 0.25 * hot), blend(a, Color32::WHITE, 0.25).gamma_multiply((0.65 + 0.3 * hot) * fade));
+        disc(p, c, c - vec2(0.0, r * 0.5), r, blend(a, Color32::WHITE, 0.12 * fade).gamma_multiply(fade), a.gamma_multiply(fade));
+        p.circle_stroke(c, r, Stroke::new(1.5 + hot, glass((130.0 + 110.0 * hot) as u8)));
+    }
     let stage = Stage::get(ui.ctx());
     if enabled && spin.is_none() && !stage.still {
         for k in 0..2 {
@@ -576,9 +581,12 @@ pub fn round_button(ui: &mut Ui, c: Pos2, view: View, label: &str, sub: &str, en
     }
     let color = if enabled { Color32::WHITE } else { SOFT };
     let up = if sub.is_empty() { 0.0 } else { 7.0 };
-    p.text(c - vec2(0.0, up), egui::Align2::CENTER_CENTER, label, FontId::new(14.5, bold_family()), color);
-    if !sub.is_empty() {
-        p.text(c + vec2(0.0, 11.0), egui::Align2::CENTER_CENTER, sub, FontId::proportional(11.5), color);
+    // A faint shadow keeps the label readable over reflections.
+    for (drop, ink) in [(1.0, Color32::from_black_alpha(110)), (0.0, color)] {
+        p.text(c + vec2(0.0, drop - up), egui::Align2::CENTER_CENTER, label, FontId::new(14.5, bold_family()), ink);
+        if !sub.is_empty() {
+            p.text(c + vec2(0.0, 11.0 + drop), egui::Align2::CENTER_CENTER, sub, FontId::proportional(11.5), ink);
+        }
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

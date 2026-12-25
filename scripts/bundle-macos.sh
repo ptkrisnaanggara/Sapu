@@ -4,6 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 [ "$(uname)" = Darwin ] || { echo "Jalankan skrip ini di macOS." >&2; exit 1; }
 app=dist/Sapu.app
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp LICENSE crates/app/assets/Inter-LICENSE.txt crates/app/assets/Sapu.icns "$app/Contents/Resources/"
 if [ "${SAPU_UNIVERSAL:-}" = 1 ]; then
@@ -15,7 +16,7 @@ else
   cargo build --release -p sapu
   cp target/release/sapu "$app/Contents/MacOS/Sapu"
 fi
-cat > "$app/Contents/Info.plist" <<'P'
+cat > "$app/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -26,8 +27,8 @@ cat > "$app/Contents/Info.plist" <<'P'
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundleLocalizations</key><array><string>en</string><string>id</string></array>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

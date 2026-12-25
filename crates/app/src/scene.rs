@@ -1,4 +1,4 @@
-//! Runs `scene.frag` inside an egui page.
+//! Runs `scene.frag` and `orb.frag` inside an egui page.
 
 use eframe::egui::{self, Color32, Rect};
 use eframe::egui_glow::CallbackFn;
@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Numbered as in `scene.frag`.
+/// Numbered as in `scene.frag`; the last two are in `orb.frag`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Object { Broom, Bin, Shield, Bolt, Tiles, Folder, Bubbles, Cloud, Gauge, Chip, Copies, Envelope, Photos }
+pub enum Object { Broom, Bin, Shield, Bolt, Tiles, Folder, Bubbles, Cloud, Gauge, Chip, Copies, Envelope, Photos, Orb, Button }
 
 #[derive(Clone, Copy)]
 pub struct Pose {
@@ -34,17 +34,20 @@ pub struct Scene {
 }
 
 const VERTEX: &str = "out vec2 uv;
+uniform vec4 part; // the visible part of the object, in uv units
 void main() {
-    uv = vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.;
-    gl_Position = vec4(uv, 0., 1.);
+    vec2 corner = vec2(gl_VertexID % 2, gl_VertexID / 2);
+    uv = mix(part.xy, part.zw, corner);
+    gl_Position = vec4(corner * 2. - 1., 0., 1.);
 }";
 
 fn compile(gl: &glow::Context, object: Object) -> Result<glow::Program, String> {
+    let source = if matches!(object, Object::Orb | Object::Button) { include_str!("orb.frag") } else { include_str!("scene.frag") };
     // SAFETY: plain OpenGL calls on the context that eframe made current for us.
     unsafe {
         let program = gl.create_program()?;
         let mut ok = Ok(());
-        let shaders = [(glow::VERTEX_SHADER, VERTEX), (glow::FRAGMENT_SHADER, include_str!("scene.frag"))].map(|(kind, source)| {
+        let shaders = [(glow::VERTEX_SHADER, VERTEX), (glow::FRAGMENT_SHADER, source)].map(|(kind, source)| {
             let s = gl.create_shader(kind);
             if let Ok(s) = s {
                 gl.shader_source(s, &format!("#version 330\n#define KIND {}\n{source}", object as i32));
@@ -84,7 +87,7 @@ impl Scene {
         self.waiting.swap(false, Relaxed)
     }
 
-    fn draw(&self, gl: &glow::Context, pose: Pose, pixels: f32) {
+    fn draw(&self, gl: &glow::Context, pose: Pose, part: [f32; 4], pixels: f32) {
         let mut cache = self.programs.lock().unwrap();
         let (programs, last) = &mut *cache;
         let program = match programs.entry(pose.object) {
@@ -122,6 +125,7 @@ impl Scene {
             set("grow", pose.grow.max(0.01));
             set("fade", pose.fade);
             set("pixel", 2.0 / pixels.max(1.0));
+            gl.uniform_4_f32(gl.get_uniform_location(program, "part").as_ref(), part[0], part[1], part[2], part[3]);
             gl.uniform_2_f32(gl.get_uniform_location(program, "turn").as_ref(), pose.turn[0], pose.turn[1]);
             let c = |v: u8| v as f32 / 255.0;
             gl.uniform_3_f32(gl.get_uniform_location(program, "accent").as_ref(), c(pose.accent.r()), c(pose.accent.g()), c(pose.accent.b()));
@@ -132,12 +136,21 @@ impl Scene {
         }
     }
 
-    pub fn shape(self: Arc<Self>, rect: Rect, pose: Pose) -> egui::PaintCallback {
-        egui::PaintCallback {
-            rect,
-            callback: Arc::new(CallbackFn::new(move |info, painter| {
-                self.draw(painter.gl(), pose, info.viewport_in_pixels().width_px as f32);
-            })),
+    /// The object filling `rect`, of which only the part inside `window` is drawn: a drawing area that
+    /// reaches past the window would be cut to fit, squeezing the picture.
+    pub fn shape(self: Arc<Self>, rect: Rect, window: Rect, pose: Pose) -> egui::Shape {
+        let seen = rect.intersect(window);
+        if !seen.is_positive() {
+            return egui::Shape::Noop;
         }
+        let (x, y) = (|v: f32| (v - rect.center().x) / rect.width() * 2.0, |v: f32| (rect.center().y - v) / rect.height() * 2.0);
+        let part = [x(seen.left()), y(seen.bottom()), x(seen.right()), y(seen.top())];
+        let whole = rect.width() / seen.width();
+        egui::PaintCallback {
+            rect: seen,
+            callback: Arc::new(CallbackFn::new(move |info, painter| {
+                self.draw(painter.gl(), pose, part, info.viewport_in_pixels().width_px as f32 * whole);
+            })),
+        }.into()
     }
 }
