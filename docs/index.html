@@ -9,6 +9,15 @@
 <meta property="og:title" content="Sapu: pembersih Mac sumber terbuka">
 <meta property="og:description" content="Lihat apa yang memenuhi Mac Anda, lalu putuskan sendiri apa yang dibuang.">
 <meta property="og:image" content="https://ptkrisnaanggara.github.io/Sapu/img/0.1.1/mulai.jpg">
+<link rel="alternate" hreflang="id" href="https://ptkrisnaanggara.github.io/Sapu/">
+<link rel="alternate" hreflang="en" href="https://ptkrisnaanggara.github.io/Sapu/en/">
+<script>
+// Like the app, a first visit follows the system language; afterwards the chosen one is kept.
+try {
+  const saved = localStorage.getItem("bahasa");
+  if (saved ? saved === "en" : !navigator.languages.some(l => /^(id|ms|jv|su)\b/i.test(l))) location.replace("en/" + location.hash);
+} catch {}
+</script>
 <link rel="icon" href="img/situs/ikon.png">
 <link rel="preload" href="fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="situs.css">
@@ -20,6 +29,7 @@
   <a class="brand" href="#mulai">Sapu</a>
   <nav aria-label="Bagian halaman"><ul><li><a href="#mulai" style="--tile:#cc3c9c"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 12.5 11.5M10 10l4 4-3 6-7-7z"/></svg></i><span>Perawatan Cerdas</span></a></li><li><a href="#pembersihan" style="--tile:#149668"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 11v5.5M13.5 11v5.5"/></svg></i><span>Pembersihan</span></a></li><li><a href="#perlindungan" style="--tile:#d63a64"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.5-3 7.3-7 9-4-1.7-7-4.5-7-9V6zM9 12l2.200 2.200L15.200 10"/></svg></i><span>Perlindungan</span></a></li><li><a href="#performa" style="--tile:#cc6420"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.500 3 6 13.500h5L10 21l8-11h-5.200z"/></svg></i><span>Performa</span></a></li><li><a href="#aplikasi" style="--tile:#3a74e8"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h6v6h-6zM13.500 4.5h6v6h-6zM4.5 13.500h6v6h-6zM13.500 13.500h6v6h-6z"/></svg></i><span>Aplikasi</span></a></li><li><a href="#berkas" style="--tile:#12899e"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 18.500v-13h6l2 2.500h9v10.500zM3.500 11h17"/></svg></i><span>Berkas Saya</span></a></li><li><a href="#peta" style="--tile:#855cec"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="10" r="5.500"/><circle cx="17.500" cy="15.500" r="3.500"/><circle cx="17.500" cy="6" r="2"/></svg></i><span>Peta Disk</span></a></li><li><a href="#cloud" style="--tile:#2284c4"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.500a4 4 0 0 1-.4-8 5.500 5.500 0 0 1 10.700 1A3.600 3.600 0 0 1 17 18.500z"/></svg></i><span>Cloud</span></a></li><li><a href="#kondisi" style="--tile:#5878ac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12.500h4l2.500-7 4.5 13 2.500-6H21"/></svg></i><span>Kondisi Mac</span></a></li></ul><ul class="more"><li><a href="#aman" style="--tile:#6a4fc8"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></svg></i><span>Keamanan</span></a></li><li><a href="#pasang" style="--tile:#b8389a"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/></svg></i><span>Pasang</span></a></li></ul></nav>
   <div class="foot">
+    <div class="lang" role="group" aria-label="Bahasa"><a href="./" hreflang="id" lang="id" aria-current="page">Indonesia</a><a href="en/" hreflang="en" lang="en">English</a></div>
     <a class="get" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Unduh untuk Mac</a>
     <a class="code" href="https://github.com/ptkrisnaanggara/Sapu">Kode di GitHub</a>
   </div>

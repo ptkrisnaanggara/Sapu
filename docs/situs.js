@@ -1,5 +1,12 @@
 // Section colours and the live 3D objects. Without this script the page keeps its first gradient and still pictures.
+const shader = new URL("scene.frag", document.currentScript.src);
 const still = matchMedia("(prefers-reduced-motion:reduce)");
+
+// The language links keep the reader's place and remember the choice.
+for (const a of document.querySelectorAll(".lang a")) a.addEventListener("click", () => {
+  try { localStorage.setItem("bahasa", a.lang); } catch {}
+  a.hash = current === "mulai" ? "" : current;
+});
 
 const links = new Map([...document.querySelectorAll("aside li a")].map(a => [a.hash.slice(1), a]));
 const skins = new Map([...document.querySelectorAll(".skins div")].map(d => [d.dataset.for, d]));
@@ -26,7 +33,7 @@ async function objects() {
   if (still.matches) return;
   const gl = new OffscreenCanvas(1, 1).getContext("webgl2", { failIfMajorPerformanceCaveat: true });
   if (!gl) return;
-  const answer = await fetch("scene.frag");
+  const answer = await fetch(shader);
   if (!answer.ok) return;
   const source = await answer.text();
   const head = "#version 300 es\nprecision highp float;\nprecision highp int;\n";

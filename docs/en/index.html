@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sapu: an open source Mac cleaner</title>
+<meta name="description" content="Sapu clears caches, duplicates, and app leftovers on your Mac. Open source, written in Rust, in English and Indonesian.">
+<meta name="theme-color" content="#4a2280">
+<meta property="og:title" content="Sapu: an open source Mac cleaner">
+<meta property="og:description" content="See what fills up your Mac, then decide for yourself what goes.">
+<meta property="og:image" content="https://ptkrisnaanggara.github.io/Sapu/img/situs/mulai-en.jpg">
+<link rel="alternate" hreflang="id" href="https://ptkrisnaanggara.github.io/Sapu/">
+<link rel="alternate" hreflang="en" href="https://ptkrisnaanggara.github.io/Sapu/en/">
+<link rel="icon" href="../img/situs/ikon.png">
+<link rel="preload" href="../fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../situs.css">
+</head>
+<body>
+<div class="skins" aria-hidden="true"><div data-for="mulai" style="--top:112,44,150;--bottom:30,20,78"></div><div data-for="pembersihan" style="--top:22,104,84;--bottom:12,36,58"></div><div data-for="perlindungan" style="--top:150,42,88;--bottom:44,16,62"></div><div data-for="performa" style="--top:156,66,34;--bottom:58,18,52"></div><div data-for="aplikasi" style="--top:36,84,178;--bottom:22,20,78"></div><div data-for="berkas" style="--top:14,106,124;--bottom:16,34,78"></div><div data-for="peta" style="--top:88,58,182;--bottom:28,18,80"></div><div data-for="cloud" style="--top:36,102,162;--bottom:18,38,82"></div><div data-for="kondisi" style="--top:62,84,118;--bottom:20,26,50"></div><div data-for="aman" style="--top:74,48,150;--bottom:26,18,72"></div><div data-for="pasang" style="--top:112,44,150;--bottom:30,20,78"></div></div>
+
+<aside>
+  <a class="brand" href="#mulai">Sapu</a>
+  <nav aria-label="Page sections"><ul><li><a href="#mulai" style="--tile:#cc3c9c"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 12.5 11.5M10 10l4 4-3 6-7-7z"/></svg></i><span>Smart Care</span></a></li><li><a href="#pembersihan" style="--tile:#149668"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13M10.5 11v5.5M13.5 11v5.5"/></svg></i><span>Cleanup</span></a></li><li><a href="#perlindungan" style="--tile:#d63a64"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 19 6v5.5c0 4.5-3 7.3-7 9-4-1.7-7-4.5-7-9V6zM9 12l2.200 2.200L15.200 10"/></svg></i><span>Protection</span></a></li><li><a href="#performa" style="--tile:#cc6420"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.500 3 6 13.500h5L10 21l8-11h-5.200z"/></svg></i><span>Performance</span></a></li><li><a href="#aplikasi" style="--tile:#3a74e8"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 4.5h6v6h-6zM13.500 4.5h6v6h-6zM4.5 13.500h6v6h-6zM13.500 13.500h6v6h-6z"/></svg></i><span>Applications</span></a></li><li><a href="#berkas" style="--tile:#12899e"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 18.500v-13h6l2 2.500h9v10.500zM3.500 11h17"/></svg></i><span>My Files</span></a></li><li><a href="#peta" style="--tile:#855cec"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="10" r="5.500"/><circle cx="17.500" cy="15.500" r="3.500"/><circle cx="17.500" cy="6" r="2"/></svg></i><span>Disk Map</span></a></li><li><a href="#cloud" style="--tile:#2284c4"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.500a4 4 0 0 1-.4-8 5.500 5.500 0 0 1 10.700 1A3.600 3.600 0 0 1 17 18.500z"/></svg></i><span>Cloud</span></a></li><li><a href="#kondisi" style="--tile:#5878ac"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12.500h4l2.500-7 4.5 13 2.500-6H21"/></svg></i><span>Mac Status</span></a></li></ul><ul class="more"><li><a href="#aman" style="--tile:#6a4fc8"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></svg></i><span>Safety</span></a></li><li><a href="#pasang" style="--tile:#b8389a"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/></svg></i><span>Install</span></a></li></ul></nav>
+  <div class="foot">
+    <div class="lang" role="group" aria-label="Language"><a href="../" hreflang="id" lang="id">Indonesia</a><a href="./" hreflang="en" lang="en" aria-current="page">English</a></div>
+    <a class="get" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Download for Mac</a>
+    <a class="code" href="https://github.com/ptkrisnaanggara/Sapu">Code on GitHub</a>
+  </div>
+</aside>
+
+<main>
+  <section id="mulai" class="start">
+    <div class="obj" data-kind="0" data-accent=".93,.32,.74"><img src="../img/situs/sapu.webp" width="380" height="380" alt=""></div>
+    <h1>Clean your Mac without guessing</h1>
+    <p>Sapu shows what is filling your disk and why. You decide what goes.</p>
+    <a class="orb" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip" aria-label="Download Sapu for Mac"><b>Download</b><small>for Mac</small></a>
+    <p class="need">Free and open source. macOS 11 or later, Apple Silicon and Intel.<br><a href="#pasang">How to open it the first time</a></p>
+  </section>
+
+  <section class="page wide" data-skin="mulai">
+    <div class="text"><h2>One scan, five checks</h2><p>Smart Care looks for system junk, AI junk, suspicious items, app leftovers, and duplicates in one go. Review each card, then press Clean.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-perawatan-en.webp" width="1400" height="1220" alt="Smart Care results: five cards with 3D objects and the size of each finding, and a Clean button"></figure>
+    <p class="caption">All pictures on this page use sample data.</p>
+  </section>
+
+  <section id="pembersihan" class="page" style="--glow:#149668">
+    <div class="text"><div class="obj" data-kind="1" data-accent=".11,.67,.49"><img src="../img/situs/pembersihan.webp" width="240" height="240" alt="" loading=lazy></div><h2>Clear the junk, keep what matters</h2><p>App caches and logs, Xcode junk, npm, Cargo, and Homebrew packages, Mail attachments, and local AI models that take up tens of gigabytes.</p><p>Only caches and logs are selected for you. The rest waits for your decision.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-pembersihan-en.webp" width="1400" height="1220" alt="Cleanup page listing caches, logs, and developer junk with their sizes"></figure>
+  </section>
+
+  <section id="perlindungan" class="page" style="--glow:#d63a64">
+    <div class="text"><div class="obj" data-kind="2" data-accent=".93,.27,.46"><img src="../img/situs/perlindungan.webp" width="240" height="240" alt="" loading=lazy></div><h2>See what looks suspicious</h2><p>Check for programs that quietly run on their own, browser traces, and app permissions.</p><p>Every finding comes with its reason, so you can judge it yourself. Sapu does not replace an antivirus.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-perlindungan-en.webp" width="1400" height="1220" alt="Protection page with three findings and the reason for each"></figure>
+  </section>
+
+  <section id="performa" class="page" style="--glow:#cc6420">
+    <div class="text"><div class="obj" data-kind="3" data-accent=".9,.44,.17"><img src="../img/situs/performa.webp" width="240" height="240" alt="" loading=lazy></div><h2>Control what starts by itself</h2><p>Disable programs that start with your Mac, including ones whose app is long gone.</p><p>There are maintenance tasks too, such as flushing the DNS cache and freeing up RAM.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-performa-en.webp" width="1400" height="1220" alt="Performance page listing programs that start automatically and maintenance tasks"></figure>
+  </section>
+
+  <section id="aplikasi" class="page" style="--glow:#3a74e8">
+    <div class="text"><div class="obj" data-kind="4" data-accent=".29,.52,.98"><img src="../img/situs/aplikasi.webp" width="240" height="240" alt="" loading=lazy></div><h2>Remove apps and their leftovers</h2><p>See every file that will be removed before anything changes.</p><p>Sapu can also install Sparkle updates, as long as their signature is valid.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-aplikasi-en.webp" width="1400" height="1220" alt="Applications page listing installed apps with their size and an uninstall button"></figure>
+  </section>
+
+  <section id="berkas" class="page" style="--glow:#12899e">
+    <div class="text"><div class="obj" data-kind="5" data-accent=".08,.63,.72"><img src="../img/situs/berkas.webp" width="240" height="240" alt="" loading=lazy></div><h2>Find the copies you forgot</h2><p>Large and old files, piled-up downloads, similar photos including HEIC, and duplicates.</p><p>Sapu compares what is inside the files, not their names. At least one copy is always kept.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-duplikat-en.webp" width="1400" height="1220" alt="Duplicates page with three identical copies of laporan.pdf"></figure>
+  </section>
+
+  <section id="peta" class="page" style="--glow:#855cec">
+    <div class="text"><div class="obj" data-kind="6" data-accent=".57,.41,.98"><img src="../img/situs/peta.webp" width="240" height="240" alt="" loading=lazy></div><h2>See your disk as bubbles</h2><p>The bigger the bubble, the more space that folder takes.</p><p>Click to go inside, tick what you do not need, then remove it.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-peta-en.webp" width="1400" height="1220" alt="Disk Map: glass bubbles show the size of each folder, with a list beside them"></figure>
+  </section>
+
+  <section id="cloud" class="page solo" style="--glow:#2284c4">
+    <div class="text"><div class="obj" data-kind="7" data-accent=".17,.57,.89"><img src="../img/situs/cloud.webp" width="240" height="240" alt="" loading=lazy></div><h2>Check the space your cloud uses</h2><p>Sapu shows how much of your cloud folders is stored on your Mac.</p><p>It only shows the size. Sapu cannot remove anything inside cloud folders.</p></div>
+    
+  </section>
+
+  <section id="kondisi" class="page" style="--glow:#5878ac">
+    <div class="text"><div class="obj" data-kind="8" data-accent=".38,.52,.76"><img src="../img/situs/kondisi.webp" width="240" height="240" alt="" loading=lazy></div><h2>Watch your Mac from the menu bar</h2><p>CPU, RAM, disk, network, and battery, along with the apps using the most RAM.</p><p>Sapu lets you know when your disk, RAM, or battery needs attention.</p></div>
+    <figure class="shot"><img loading="lazy" src="../img/situs/layar-kondisi-en.webp" width="1400" height="1182" alt="Mac Status page with CPU, RAM, and disk gauges and a CPU chart"></figure>
+  </section>
+
+  <section id="aman" class="plain">
+    <h2>Careful from the start</h2>
+    <p>A cleaner that deletes the wrong thing is worse than a full disk. So these rules apply throughout the app.</p>
+    <dl class="slab">
+      <div><dt>Trash comes first</dt><dd>Only the contents of the Trash and system caches you pick yourself are deleted permanently.</dd></div>
+      <div><dt>Important data is locked</dt><dd>Sapu cannot remove Keychain, SSH keys, cloud folders, or anything inside your Photos library.</dd></div>
+      <div><dt>Checked twice</dt><dd>Every file is checked again right before it is removed, including the contents of duplicates.</dd></div>
+      <div><dt>No tracking</dt><dd>Sapu only goes online when you ask it to check for or install app updates.</dd></div>
+      <div><dt>It keeps a record</dt><dd>Everything removed is logged on your Mac.</dd></div>
+    </dl>
+  </section>
+
+  <section id="pasang" class="plain">
+    <h2>Install Sapu</h2>
+    <ol class="steps">
+      <li class="slab"><a href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Download Sapu-macos.zip</a>, then open it.</li>
+      <li class="slab">Move <strong>Sapu.app</strong> to your Applications folder, then open it.</li>
+      <li class="slab">macOS will block it because Sapu is not notarized by Apple. Open <strong>System Settings › Privacy &amp; Security</strong>, then click <strong>Open Anyway</strong>.</li>
+    </ol>
+    <p>Sapu is an early version. Review the files before removing them, and make sure you have a backup. Found a problem? <a href="https://github.com/ptkrisnaanggara/Sapu/issues">Report it on GitHub</a>.</p>
+    <h3>Build from source</h3>
+    <p>You need <a href="https://rustup.rs">Rust</a> and the Xcode Command Line Tools.</p>
+<pre class="slab" tabindex="0"><code>git clone https://github.com/ptkrisnaanggara/Sapu.git
+cd Sapu
+./scripts/bundle-macos.sh   <i># creates dist/Sapu.app</i></code></pre>
+    <p>Want to try it without touching real files? Create a fake Mac:</p>
+<pre class="slab" tabindex="0"><code>cargo run -p sapu-core --example fake_mac -- /tmp/fake
+SAPU_ROOT=/tmp/fake cargo run</code></pre>
+  </section>
+
+  <footer>Made by Krisna Anggara. <a href="https://github.com/ptkrisnaanggara/Sapu/blob/main/LICENSE">MIT license</a>. Sapu is an independent project, not affiliated with MacPaw or Apple.</footer>
+</main>
+<script src="../situs.js" defer></script>
+</body>
+</html>

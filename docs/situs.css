@@ -32,6 +32,10 @@ aside svg { display:block; width:17px; height:17px; fill:none; stroke:#fff; stro
 aside .more { margin-top:14px }
 .foot { margin-top:auto; padding-top:18px; display:grid; gap:8px; text-align:center; font-size:.9rem }
 .foot a { padding:9px 10px; border-radius:9px; text-decoration:none }
+.lang { display:grid; grid-template-columns:1fr 1fr; padding:3px; margin-bottom:4px; border-radius:10px; background:rgba(0,0,0,.24) }
+.foot .lang a { padding:5px 6px; border-radius:7px; color:var(--soft) }
+.foot .lang a:hover { color:#fff }
+.foot .lang a[aria-current] { background:rgba(255,255,255,.19); color:#fff; font-weight:600 }
 .get, .slab, .shot { background:linear-gradient(rgba(255,255,255,.13), rgba(255,255,255,.06)); border:1px solid var(--rim); box-shadow:0 0 0 1px rgba(0,0,0,.2), 0 10px 26px -10px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.2) }
 .get { font-weight:600 }
 .get:hover { background:rgba(255,255,255,.22) }
@@ -98,7 +102,9 @@ footer { max-width:820px; margin:88px auto 0; padding:24px 0 40px; border-top:1p
   :root { --bar:104px }
   aside { position:sticky; top:0; inset:0 0 auto; z-index:2; width:auto; display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px 12px; padding:10px 0 8px; background:rgba(38,20,78,.94); border:0; overflow:visible }
   .brand { margin:0; padding:0 20px }
-  .foot { margin:0; padding:0 20px 0 0 }
+  .foot { margin:0; padding:0 20px 0 0; display:flex; align-items:center }
+  .lang { margin:0 }
+  .foot .lang a { padding:4px 8px; font-size:.82rem }
   .foot a { padding:7px 13px }
   .code { display:none }
   aside nav { grid-column:1 / -1; grid-row:2; display:flex; overflow-x:auto; padding:2px 14px; scrollbar-width:none }
@@ -110,4 +116,6 @@ footer { max-width:820px; margin:88px auto 0; padding:24px 0 40px; border-top:1p
   .plain { padding-top:72px }
   dl div { grid-template-columns:minmax(0, 1fr) }
 }
+/* No room beside the language choice; the round button does the same. */
+@media (max-width:560px) { .get { display:none } }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } .skins div, .orb, .orb::after { transition:none } }
