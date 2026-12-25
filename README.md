@@ -1,24 +1,31 @@
+<img src="docs/img/ikon.png" width="112" alt="Ikon Sapu">
+
 # Sapu
 
 Pembersih dan perawat Mac, ditulis dengan Rust. Terinspirasi dari kategori fitur CleanMyMac,
 tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 
-**[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)**
+**[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)** · Antarmuka bahasa Indonesia dan Inggris
 
 ![Halaman Perawatan Cerdas dengan objek sapu 3D](docs/img/mulai.jpg)
 
-| Hasil pemeriksaan | Performa |
+| Hasil pemeriksaan | Peta Disk |
 |---|---|
-| ![Hasil pemeriksaan](docs/img/perawatan.jpg) | ![Performa](docs/img/performa.jpg) |
-| **Peta Disk** | **Duplikat** |
-| ![Peta Disk](docs/img/peta.jpg) | ![Duplikat](docs/img/duplikat.jpg) |
+| ![Hasil pemeriksaan](docs/img/perawatan.jpg) | ![Peta Disk dengan gelembung 3D](docs/img/peta.jpg) |
+| **Pembersihan** | **Kondisi Mac** |
+| ![Pembersihan](docs/img/pembersihan.jpg) | ![Kondisi Mac](docs/img/kondisi.jpg) |
+| **Performa** | **Duplikat** |
+| ![Performa](docs/img/performa.jpg) | ![Duplikat](docs/img/duplikat.jpg) |
 | **Aplikasi** | **Perlindungan** |
 | ![Aplikasi](docs/img/aplikasi.jpg) | ![Perlindungan](docs/img/perlindungan.jpg) |
 
 Gambar memakai data contoh.
 
 Objek 3D digambar langsung di GPU dan mengikuti kursor. Animasi berhenti saat Sapu didiamkan 10 detik, saat
-jendelanya di belakang, atau saat Reduce Motion aktif di macOS. Efek suara bisa dimatikan di kiri bawah jendela.
+jendelanya di belakang, atau saat Reduce Motion aktif di macOS.
+
+Bahasa dan efek suara diatur di kiri bawah jendela. Awalnya Sapu mengikuti bahasa Mac; `SAPU_LANG=id` atau
+`SAPU_LANG=en` memaksakan salah satunya, juga untuk baris perintah.
 
 ## Menjalankan di Mac
 
@@ -82,7 +89,7 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 | Cache dan log sistem (`/Library`) | Ada; perlu kata sandi admin |
 | Smart Care, System Junk, AI Clutter, Mail Attachments, Trash | Ada |
 | Large & Old, Duplicates, Similar Images, Downloads | Ada; HEIC dibaca lewat `sips` bawaan macOS |
-| Space Lens | Ada, berupa treemap; bisa memilih dan membuang |
+| Space Lens | Ada, berupa gelembung; bisa memilih dan membuang |
 | Uninstaller, Leftovers | Ada |
 | Updater | Sebagian: memeriksa dan memasang pembaruan Sparkle (zip/dmg bertanda tangan Ed25519) |
 | Privacy, Application Permissions | Ada; riwayat Firefox dan Wi-Fi tidak disentuh |
