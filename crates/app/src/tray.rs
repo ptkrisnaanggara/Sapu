@@ -68,8 +68,8 @@ pub use mac::{Tray, dress};
 mod mac {
     use super::Action;
     use eframe::egui::{self, Rect, pos2, vec2};
-    use objc2_app_kit::{NSApplication, NSScreen, NSWindowCollectionBehavior};
-    use objc2_foundation::MainThreadMarker;
+    use objc2_app_kit::{NSApplication, NSPopUpMenuWindowLevel, NSScreen, NSWindowCollectionBehavior};
+    use objc2_foundation::{MainThreadMarker, NSPoint};
     use sapu_core::lang::t;
     use sapu_core::monitor;
     use std::sync::Arc;
@@ -117,15 +117,23 @@ mod mac {
         Some(all.swap_remove(at))
     }
 
-    /// Lets a panel appear on the space in use, also over full-screen apps, and gives it a shadow that
-    /// follows its round corners.
-    pub fn dress(title: &str) {
+    /// Lets a panel appear on the space in use, also over full-screen apps and the Dock, and gives it a
+    /// shadow that follows its round corners. Puts its top left corner exactly at `at`, which creating the
+    /// window with that position misses by the height of a title bar.
+    pub fn dress(title: &str, at: egui::Pos2) {
         let Some(mtm) = MainThreadMarker::new() else { return };
         for w in NSApplication::sharedApplication(mtm).windows().iter().filter(|w| w.title().to_string() == title) {
             let want = NSWindowCollectionBehavior::MoveToActiveSpace | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle;
             if w.collectionBehavior() != want {
                 w.setCollectionBehavior(want);
                 w.setHasShadow(true);
+                w.setLevel(NSPopUpMenuWindowLevel);
+            }
+            if let Some(main) = NSScreen::screens(mtm).iter().next() {
+                let (f, top) = (w.frame(), main.frame().size.height - at.y as f64);
+                if (f.origin.x - at.x as f64).abs() > 0.5 || (f.origin.y + f.size.height - top).abs() > 0.5 {
+                    w.setFrameTopLeftPoint(NSPoint::new(at.x as f64, top));
+                }
             }
             w.invalidateShadow();
         }

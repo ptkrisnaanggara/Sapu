@@ -22,7 +22,7 @@ pub fn main_id() -> egui::ViewportId { egui::ViewportId::from_hash_of("menu") }
 pub fn side_id() -> egui::ViewportId { egui::ViewportId::from_hash_of("menu-rincian") }
 fn screen_id() -> egui::ViewportId { egui::ViewportId::from_hash_of("bersih-layar") }
 /// Also how the windows are found again among those of macOS.
-pub const TITLE: &str = "Menu Sapu";
+pub const TITLES: [&str; 2] = ["Menu Sapu", "Menu Sapu: rincian"];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Tab { Protection, Disk, Memory, Battery, Cpu, Network, Devices, Settings }
@@ -33,7 +33,12 @@ pub enum Go { Show(View), Care, Scan(Module), Access, FreeRam, Speed, Eject(Path
 
 /// Where both panels go, in points from the top left of the main screen.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Place { pub main: egui::Pos2, pub side: egui::Pos2 }
+pub struct Place {
+    pub main: egui::Pos2,
+    pub side: egui::Pos2,
+    /// Whether the screen is tall enough for the recommendation as well.
+    pub tall: bool,
+}
 
 impl Place {
     /// Under the icon, kept on its screen; details go to the left unless there is no room.
@@ -42,7 +47,7 @@ impl Place {
         let left = x - WIDTH - 4.0;
         let side = if left >= screen.left() { left } else { (x + WIDTH + 4.0).min(screen.right() - WIDTH) };
         let y = icon.bottom() + 5.0;
-        Place { main: pos2(x.round(), y.round()), side: pos2(side.round(), y.round()) }
+        Place { main: pos2(x.round(), y.round()), side: pos2(side.round(), y.round()), tall: screen.bottom() - y > 705.0 }
     }
 }
 
@@ -180,7 +185,7 @@ pub fn collect(menu: &Shared, ctx: &egui::Context) {
 /// Keeps the windows on screen. Call in every pass of the main window.
 pub fn windows(menu: &Shared, ctx: &egui::Context) {
     let (place, tab, heights, cleaning) = { let m = menu.lock().unwrap(); (m.place, m.tab, m.heights, m.cleaning.is_some()) };
-    let window = |at: egui::Pos2, height: f32| egui::ViewportBuilder::default().with_title(TITLE).with_position(at).with_inner_size([WIDTH, height])
+    let window = |n: usize, at: egui::Pos2| egui::ViewportBuilder::default().with_title(TITLES[n]).with_position(at).with_inner_size([WIDTH, heights[n]])
         .with_decorations(false).with_resizable(false).with_transparent(true).with_always_on_top().with_taskbar(false);
     if let Some(place) = place {
         for (n, id, at) in [(0, main_id(), place.main), (1, side_id(), place.side)] {
@@ -188,7 +193,7 @@ pub fn windows(menu: &Shared, ctx: &egui::Context) {
                 continue;
             }
             let menu = menu.clone();
-            ctx.show_viewport_deferred(id, window(at, heights[n]).with_active(n == 0), move |ui, _| menu.lock().unwrap().window(ui, n));
+            ctx.show_viewport_deferred(id, window(n, at).with_active(n == 0), move |ui, _| menu.lock().unwrap().window(ui, n));
         }
     }
     if cleaning {
@@ -397,7 +402,9 @@ impl Menu {
             wake(&ctx);
         }
         #[cfg(target_os = "macos")]
-        tray::dress(TITLE);
+        if let Some(p) = self.place {
+            tray::dress(TITLES[n], if n == 0 { p.main } else { p.side });
+        }
         if self.seen && self.focus == [false; 2] {
             // The keyboard passes from one panel to the other with a moment in between.
             let since = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(egui::Id::unique("menu-lepas"), Instant::now));
@@ -546,30 +553,14 @@ impl Menu {
             left(ui, b.left() + 36.0, row(2), &tf!("{} lainnya…", "{} more…", count - 2), 12.5, false, DIM, HALF - 48.0);
         }
 
-        // Today's suggestion
-        y += 122.0 + 34.0;
-        ui.set_opacity(if self.tab.is_some() { 0.5 } else { 1.0 });
-        let advice = self.advice(&stat, &vit);
-        left(ui, o.x + 18.0, y, t("Rekomendasi Hari Ini", "Today's Recommendation"), 14.5, true, DIM, 390.0);
-        y += 21.0;
-        let r = Rect::from_min_size(pos2(o.x + EDGE, y), vec2(WIDTH - 2.0 * EDGE, 0.0));
-        let below = ui.painter().add(egui::Shape::Noop);
-        left(ui, r.left() + 66.0, y + 25.0, &advice.title, 13.0, true, Color32::WHITE, r.width() - 80.0);
-        let h = words(ui, r.left() + 66.0, y + 38.0, &advice.body, 12.0, DIM, r.width() - 84.0);
-        let r = r.with_max_y(y + 38.0 + h + 50.0);
-        ui.painter().set(below, egui::Shape::Vec(vec![
-            egui::Shape::rect_filled(r, 10.0, glass(18)),
-            egui::Shape::rect_stroke(r, 10.0, Stroke::new(1.0, glass(22)), egui::StrokeKind::Inside),
-        ]));
-        look::chip(ui.painter(), advice.icon, r.min + vec2(32.0, 32.0), 30.0);
-        let text = RichText::new(advice.button).size(13.0).bold();
-        let mut foot = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 41.0), r.max - vec2(14.0, 13.0))).layout(Layout::right_to_left(Align::Center)));
-        if foot.add(egui::Button::new(text).fill(glass(38)).stroke(Stroke::new(1.0, glass(70))).min_size(vec2(0.0, 28.0))).clicked() {
-            self.acts.push(advice.go);
+        // Today's suggestion, unless it would push the foot off a small screen
+        y += 122.0;
+        if self.place.is_none_or(|p| p.tall) {
+            y = self.suggestion(ui, o, y + 34.0, &stat, &vit);
         }
 
         // Foot
-        y = r.bottom() + 17.0;
+        y += 17.0;
         ui.set_opacity(1.0);
         ui.painter().hline(o.x + 16.0..=o.x + WIDTH - 16.0, y, Stroke::new(1.0, glass(16)));
         let c = y + 21.0;
@@ -603,6 +594,29 @@ impl Menu {
             self.acts.push(Go::Show(View::Care));
         }
         c + 23.0 - o.y
+    }
+
+    fn suggestion(&mut self, ui: &mut Ui, o: egui::Pos2, y: f32, stat: &Snapshot, vit: &Vitals) -> f32 {
+        ui.set_opacity(if self.tab.is_some() { 0.5 } else { 1.0 });
+        let advice = self.advice(stat, vit);
+        left(ui, o.x + 18.0, y, t("Rekomendasi Hari Ini", "Today's Recommendation"), 14.5, true, DIM, 390.0);
+        let y = y + 21.0;
+        let r = Rect::from_min_size(pos2(o.x + EDGE, y), vec2(WIDTH - 2.0 * EDGE, 0.0));
+        let below = ui.painter().add(egui::Shape::Noop);
+        left(ui, r.left() + 66.0, y + 25.0, &advice.title, 13.0, true, Color32::WHITE, r.width() - 80.0);
+        let h = words(ui, r.left() + 66.0, y + 38.0, &advice.body, 12.0, DIM, r.width() - 84.0);
+        let r = r.with_max_y(y + 38.0 + h + 50.0);
+        ui.painter().set(below, egui::Shape::Vec(vec![
+            egui::Shape::rect_filled(r, 10.0, glass(18)),
+            egui::Shape::rect_stroke(r, 10.0, Stroke::new(1.0, glass(22)), egui::StrokeKind::Inside),
+        ]));
+        look::chip(ui.painter(), advice.icon, r.min + vec2(32.0, 32.0), 30.0);
+        let text = RichText::new(advice.button).size(13.0).bold();
+        let mut foot = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(r.left(), r.bottom() - 41.0), r.max - vec2(14.0, 13.0))).layout(Layout::right_to_left(Align::Center)));
+        if foot.add(egui::Button::new(text).fill(glass(38)).stroke(Stroke::new(1.0, glass(70))).min_size(vec2(0.0, 28.0))).clicked() {
+            self.acts.push(advice.go);
+        }
+        r.bottom()
     }
 
     /// The most useful next step. Problems come first; otherwise a different idea each day.
@@ -1062,6 +1076,13 @@ mod tests {
         let left = Rect::from_min_size(pos2(-1920.0, 0.0), vec2(1920.0, 1080.0));
         let p = Place::new(icon(-40.0), left);
         assert!(p.main.x + WIDTH <= -8.0 && p.side.x >= -1920.0, "{p:?}");
+    }
+
+    #[test]
+    fn small_screens_leave_out_the_recommendation() {
+        let icon = Rect::from_min_size(pos2(900.0, 0.0), vec2(30.0, 30.0));
+        let tall = |h: f32| Place::new(icon, Rect::from_min_size(pos2(0.0, 0.0), vec2(1440.0, h))).tall;
+        assert!(tall(768.0) && !tall(665.0));
     }
 
     #[test]
