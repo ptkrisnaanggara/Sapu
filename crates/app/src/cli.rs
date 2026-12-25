@@ -1,3 +1,4 @@
+use crate::login;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use sapu_core::lang::t;
 use sapu_core::*;
@@ -7,6 +8,9 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(version)]
 pub struct Args {
+    /// Mulai di menu bar saja, tanpa jendela
+    #[arg(long, hide = true)]
+    pub at_login: bool,
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -50,6 +54,14 @@ pub enum Command {
     },
     /// Daftar tugas perawatan, atau jalankan salah satunya
     Maintain { task: Option<String> },
+    /// Apakah Sapu terbuka saat login, atau mengubahnya
+    Login { change: Option<Switch> },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+pub enum Switch {
+    On,
+    Off,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, ValueEnum)]
@@ -102,6 +114,7 @@ pub fn parse() -> Args {
             ("lens", "Contents of a folder by size"),
             ("status", "Current state of the system"),
             ("maintain", "List maintenance tasks, or run one"),
+            ("login", "Whether Sapu opens at login, or change it"),
         ] {
             c = c.mut_subcommand(name, |s| s.about(about));
         }
@@ -205,6 +218,16 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             for c in tree.children.iter().take(30) {
                 println!("{:>9}  {}{}", human(c.size), c.name, if c.is_dir { "/" } else { "" });
             }
+        }
+        Command::Login { change } => {
+            if let Some(c) = change {
+                login::set(&env, c == Switch::On)?;
+            }
+            println!("{}", match login::state(&env) {
+                login::State::On => "on",
+                login::State::Off => "off",
+                login::State::Blocked => t("diblokir di System Settings › Login Items", "blocked in System Settings › Login Items"),
+            });
         }
         Command::Status { json: j } => {
             let mut m = monitor::Monitor::new()?;

@@ -89,12 +89,18 @@ jobs:
             [ "$(ls "$RUNNER_TEMP/layar/$bahasa" | wc -l)" -ge 30 ]
           done
 
+      - run: ./scripts/pkg-macos.sh
+      - name: Pasang dengan pemasangnya, lalu coba buka saat login
+        run: ./scripts/uji-pasang.sh "$RUNNER_TEMP/layar"
+
       # ditto keeps the executable bit and signature, which plain artifact uploads lose.
       - run: ditto -c -k --keepParent dist/Sapu.app Sapu-macos.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Sapu-macos
-          path: Sapu-macos.zip
+          path: |
+            Sapu-macos.zip
+            dist/Sapu-macos.pkg
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -116,7 +122,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Sapu-macos
-      - run: shasum -a 256 Sapu-macos.zip | tee Sapu-macos.zip.sha256
-      - run: gh release create "$GITHUB_REF_NAME" Sapu-macos.zip Sapu-macos.zip.sha256 --verify-tag --title "Sapu $GITHUB_REF_NAME" --notes-file docs/rilis.md
+      - run: |
+          mv dist/Sapu-macos.pkg .
+          for f in Sapu-macos.pkg Sapu-macos.zip; do shasum -a 256 $f | tee $f.sha256; done
+      - run: gh release create "$GITHUB_REF_NAME" Sapu-macos.pkg Sapu-macos.pkg.sha256 Sapu-macos.zip Sapu-macos.zip.sha256 --verify-tag --title "Sapu $GITHUB_REF_NAME" --notes-file docs/rilis.md
         env:
           GH_TOKEN: ${{ github.token }}

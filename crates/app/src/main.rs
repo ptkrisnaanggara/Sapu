@@ -3,6 +3,7 @@ mod bubbles;
 mod cli;
 mod gui;
 mod language;
+mod login;
 mod look;
 mod motion;
 mod scene;
@@ -17,7 +18,7 @@ fn main() -> std::process::ExitCode {
     language::start(&env);
     let args = cli::parse();
     let result = match args.command {
-        None => gui::run(env).map_err(|e| e.to_string()),
+        None => gui::run(env, args.at_login).map_err(|e| e.to_string()),
         Some(c) => cli::run(env, c),
     };
     match result {

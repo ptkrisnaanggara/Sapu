@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>Sapu</title>
+  <welcome file="welcome.html" mime-type="text/html"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <allowed-os-versions><os-version min="11.0"/></allowed-os-versions>
+  <choices-outline><line choice="sapu"/></choices-outline>
+  <choice id="sapu" title="Sapu"><pkg-ref id="id.sapu.app.pkg"/></choice>
+  <pkg-ref id="id.sapu.app.pkg" version="VERSI">Sapu.pkg</pkg-ref>
+  <pkg-ref id="id.sapu.app.pkg"><must-close><app id="id.sapu.app"/></must-close></pkg-ref>
+</installer-gui-script>

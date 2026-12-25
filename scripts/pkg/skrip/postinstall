@@ -1,0 +1,6 @@
+#!/bin/sh
+# Opens Sapu as the person at the screen; the installer itself runs as root.
+user=$(stat -f %Su /dev/console)
+case "$user" in ''|root|_*) exit 0 ;; esac
+launchctl asuser "$(id -u "$user")" sudo -u "$user" /usr/bin/open "$2/Sapu.app"
+exit 0

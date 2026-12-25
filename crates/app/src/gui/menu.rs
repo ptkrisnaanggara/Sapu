@@ -29,7 +29,7 @@ pub enum Tab { Protection, Disk, Memory, Battery, Cpu, Network, Devices, Setting
 
 /// What the panel asks the main window to do.
 #[derive(Clone, PartialEq, Debug)]
-pub enum Go { Show(View), Care, Scan(Module), Access, FreeRam, Speed, Eject(PathBuf), QuitApp(u32), English(bool), Muted(bool), Percent(bool), CleanScreen, Close, Quit }
+pub enum Go { Show(View), Care, Scan(Module), Access, FreeRam, Speed, Eject(PathBuf), QuitApp(u32), English(bool), Muted(bool), Percent(bool), Login(bool), CleanScreen, Close, Quit }
 
 /// Where both panels go, in points from the top left of the main screen.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -63,6 +63,7 @@ pub struct Menu {
     pub access: Access,
     pub muted: bool,
     pub percent: bool,
+    pub login: login::State,
     pub testing: bool,
     pub speed: Option<Result<Speed, String>>,
     pub freeing: bool,
@@ -91,7 +92,7 @@ impl Menu {
     pub fn new(env: Env, access: Access, muted: bool) -> Menu {
         let percent = env.lib(PERCENT_FILE).exists();
         Menu {
-            env, place: None, tab: None, stat: None, vitals: None, cpu: vec![], down: vec![], up: vec![], access, muted, percent, testing: false, speed: None, freeing: false,
+            login: login::state(&env), env, place: None, tab: None, stat: None, vitals: None, cpu: vec![], down: vec![], up: vec![], access, muted, percent, testing: false, speed: None, freeing: false,
             note: None, acts: vec![], icons: HashMap::new(), heights: [690.0, 560.0], focus: [false; 2], seen: false, closed: None, cleaning: None,
         }
     }
@@ -136,7 +137,7 @@ impl Menu {
         if self.vitals.is_none() {
             self.vitals = Some(vitals::Reader::default().read(&self.env));
         }
-        self.tab = tab;
+        (self.tab, self.login) = (tab, login::State::On);
         let r = ui.max_rect();
         ui.painter().rect_filled(r, 0.0, Color32::from_rgb(96, 128, 196));
         look::glow(ui.painter(), r.left_top(), 900.0, Color32::from_rgb(70, 60, 190));
@@ -973,7 +974,9 @@ impl Menu {
             add(&mut side);
             y += 54.0 + EDGE;
         };
-        let (mut english, mut sound, mut percent) = (lang::english(), !self.muted, self.percent);
+        let (mut english, mut sound, mut percent, mut at_login) = (lang::english(), !self.muted, self.percent, self.login == login::State::On);
+        let hint = if self.login == login::State::Blocked { t("Diblokir di System Settings", "Blocked in System Settings") } else { t("Hanya ikon di menu bar", "Only the menu bar icon") };
+        row(ui, t("Buka saat login", "Open at login"), hint, &mut |ui| switch(ui, &mut at_login, t("Buka saat login", "Open at login")));
         row(ui, t("Bahasa", "Language"), t("Juga untuk jendela utama", "Also for the main window"), &mut |ui| {
             ui.allocate_ui_with_layout(vec2(172.0, 34.0), Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().interact_size.y = 28.0;
@@ -987,6 +990,9 @@ impl Menu {
         }
         if sound == self.muted {
             self.acts.push(Go::Muted(!sound));
+        }
+        if at_login != (self.login == login::State::On) {
+            self.acts.push(Go::Login(at_login));
         }
         if percent != self.percent {
             self.acts.push(Go::Percent(percent));

@@ -1,4 +1,5 @@
 use crate::cli::Module;
+use crate::login;
 use crate::look::{self, BAD, Bold, GOOD, HUES, PANEL, View, WARN, badge, card, glass, hero, muted, primary, row, summary, tabs};
 use crate::motion::{self, Motion, Stage};
 use crate::scene::{Object, Scene};
@@ -148,7 +149,7 @@ struct Sapu {
     announce: bool,
 }
 
-pub fn run(env: Env) -> eframe::Result {
+pub fn run(env: Env, at_login: bool) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title("Sapu").with_inner_size([1060.0, 720.0]).with_min_inner_size([900.0, 640.0])
             // On macOS the gradient runs under the title bar.
@@ -162,7 +163,7 @@ pub fn run(env: Env) -> eframe::Result {
     eframe::run_native("Sapu", options, Box::new(|cc| Ok(Box::new({
         // Without usable OpenGL the app falls back to flat artwork.
         let scene = cc.gl.as_ref().and_then(|gl| Scene::new(gl));
-        Sapu::new(env, cc.egui_ctx.clone(), scene.map(Arc::new))
+        Sapu::new(env, cc.egui_ctx.clone(), scene.map(Arc::new), at_login || tray::opened_at_login())
     }))))
 }
 
@@ -173,7 +174,7 @@ fn reveal(path: &std::path::Path) {
 }
 
 impl Sapu {
-    fn new(env: Env, ctx: egui::Context, scene: Option<Arc<Scene>>) -> Sapu {
+    fn new(env: Env, ctx: egui::Context, scene: Option<Arc<Scene>>, at_login: bool) -> Sapu {
         let muted = env.lib(MUTE_FILE).exists();
         look::theme(&ctx);
         let (tx, rx) = channel();
@@ -194,9 +195,16 @@ impl Sapu {
         // The main window itself covers its whole area.
         ctx.send_viewport_cmd(egui::ViewportCommand::Transparent(false));
         let (access, tray) = (access::full_disk(&env), tray::Tray::new(&ctx));
+        login::apply_default(&env);
+        // Nobody asked for a window at login. Without a menu bar icon it would be out of reach, though.
+        let window_hidden = at_login && tray.is_some();
+        if window_hidden {
+            tray::in_dock(false);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
         let menu = Arc::new(std::sync::Mutex::new(menu::Menu::new(env.clone(), access, muted)));
         Sapu {
-            menu, sampler, lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, window_hidden: false, preview: None, quitting: false,
+            menu, sampler, lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, window_hidden, preview: None, quitting: false,
             ctx, tx, rx, stats, stat: None, cpu_history: vec![], view: View::Care,
             cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall, about_tab: AboutTab::Sapu,
             job: None, found: HashMap::new(), apps: None, filter: String::new(), plan: None, updates: None,
@@ -461,6 +469,7 @@ impl Sapu {
 impl Sapu {
     fn show_window(&mut self, ctx: &egui::Context) {
         self.window_hidden = false;
+        tray::in_dock(true);
         ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Visible(true));
         ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
         ctx.request_repaint_of(egui::ViewportId::ROOT);
@@ -483,6 +492,8 @@ impl Sapu {
             return;
         }
         m.open(menu::Place::new(icon, screen));
+        // It may have been changed in System Settings.
+        m.login = login::state(&self.env);
         drop(m);
         menu::collect(&self.menu, ctx);
         self.hidden.store(false, Relaxed);
@@ -495,7 +506,7 @@ impl Sapu {
         let acts = std::mem::take(&mut self.menu.lock().unwrap().acts);
         for go in acts {
             // Whatever needs the main window or a system dialog takes the panel's place.
-            if !matches!(go, Go::Speed | Go::Eject(_) | Go::QuitApp(_) | Go::English(_) | Go::Muted(_) | Go::Percent(_)) {
+            if !matches!(go, Go::Speed | Go::Eject(_) | Go::QuitApp(_) | Go::English(_) | Go::Muted(_) | Go::Percent(_) | Go::Login(_)) {
                 self.menu.lock().unwrap().close();
             }
             match go {
@@ -587,6 +598,17 @@ impl Sapu {
                     if let (Some(t), Some(s)) = (&self.tray, &self.stat) {
                         t.update(s, on);
                     }
+                }
+                Go::Login(on) => {
+                    let r = login::set(&self.env, on);
+                    let now = login::state(&self.env);
+                    self.menu.lock().unwrap().login = now;
+                    if on && now == login::State::Blocked {
+                        login::open_settings();
+                    } else if let Err(e) = r {
+                        std::thread::spawn(move || monitor::notify(&tf!("Buka saat login tidak bisa diubah: {e}", "Open at login could not be changed: {e}")));
+                    }
+                    ctx.request_repaint_of(menu::side_id());
                 }
                 Go::CleanScreen => self.menu.lock().unwrap().clean_screen(),
                 Go::Quit => self.quit(ctx),

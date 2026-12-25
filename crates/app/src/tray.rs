@@ -61,6 +61,22 @@ pub fn quit_app(pid: u32) -> bool {
     { let _ = pid; false }
 }
 
+/// Whether macOS opened the app because it is a login item. Only known while the app is starting.
+pub fn opened_at_login() -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::opened_at_login();
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// Shows or hides the Dock icon.
+pub fn in_dock(on: bool) {
+    #[cfg(target_os = "macos")]
+    mac::in_dock(on);
+    #[cfg(not(target_os = "macos"))]
+    let _ = on;
+}
+
 #[cfg(target_os = "macos")]
 pub use mac::{Tray, dress, frame};
 
@@ -68,7 +84,10 @@ pub use mac::{Tray, dress, frame};
 mod mac {
     use super::Action;
     use eframe::egui::{self, Rect, pos2, vec2};
-    use objc2_app_kit::{NSApplication, NSPopUpMenuWindowLevel, NSScreen, NSWindowCollectionBehavior};
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, NSObject};
+    use objc2::{AnyThread, DefinedClass, class, define_class, msg_send, sel};
+    use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSPopUpMenuWindowLevel, NSScreen, NSWindowCollectionBehavior};
     use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
     use sapu_core::lang::t;
     use sapu_core::monitor;
@@ -82,6 +101,59 @@ mod mac {
         /// Kept to follow a change of language.
         commands: [MenuItem; 2],
         actions: Receiver<Action>,
+        /// macOS does not keep it alive itself.
+        _reopen: Retained<Reopen>,
+    }
+
+    const fn code(s: &[u8; 4]) -> u32 { u32::from_be_bytes(*s) }
+
+    define_class!(
+        /// Hears when a running Sapu is opened again, from the Dock or Applications. The window library ignores
+        /// that, which would leave a hidden window hidden.
+        #[unsafe(super(NSObject))]
+        #[name = "SapuReopen"]
+        #[ivars = Box<dyn Fn()>]
+        struct Reopen;
+
+        impl Reopen {
+            #[unsafe(method(reopen:reply:))]
+            fn reopen(&self, _event: &AnyObject, _reply: &AnyObject) {
+                (self.ivars())()
+            }
+        }
+    );
+
+    impl Reopen {
+        fn listen(then: impl Fn() + 'static) -> Retained<Reopen> {
+            let this = Reopen::alloc().set_ivars(Box::new(then));
+            let this: Retained<Reopen> = unsafe { msg_send![super(this), init] };
+            unsafe {
+                let events: Retained<AnyObject> = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+                let _: () = msg_send![&events, setEventHandler: &*this, andSelector: sel!(reopen:reply:), forEventClass: code(b"aevt"), andEventID: code(b"rapp")];
+            }
+            this
+        }
+    }
+
+    pub fn opened_at_login() -> bool {
+        unsafe {
+            let events: Retained<AnyObject> = msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+            let event: Option<Retained<AnyObject>> = msg_send![&events, currentAppleEvent];
+            let Some(event) = event else { return false };
+            let why: Option<Retained<AnyObject>> = msg_send![&event, paramDescriptorForKeyword: code(b"prdt")];
+            why.is_some_and(|d| {
+                let v: u32 = msg_send![&d, enumCodeValue];
+                v == code(b"lgit")
+            })
+        }
+    }
+
+    pub fn in_dock(on: bool) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        let (app, want) = (NSApplication::sharedApplication(mtm), if on { NSApplicationActivationPolicy::Regular } else { NSApplicationActivationPolicy::Accessory });
+        if app.activationPolicy() != want {
+            app.setActivationPolicy(want);
+        }
     }
 
     /// A small broom, black on transparent so macOS can tint it for light and dark menu bars.
@@ -168,6 +240,11 @@ mod mac {
                 let _ = menu_tx.send(action);
                 menu_ctx.request_repaint();
             })));
+            let (open_tx, open_ctx) = (tx.clone(), ctx.clone());
+            let reopen = Reopen::listen(move || {
+                let _ = open_tx.send(Action::Open);
+                open_ctx.request_repaint();
+            });
             let ctx = ctx.clone();
             TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
                 if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e && let Some(a) = locate(rect) {
@@ -175,7 +252,7 @@ mod mac {
                     ctx.request_repaint();
                 }
             }));
-            let tray = Tray { icon, commands, actions };
+            let tray = Tray { icon, commands, actions, _reopen: reopen };
             tray.name_commands();
             Some(tray)
         }
