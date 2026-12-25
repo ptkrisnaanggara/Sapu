@@ -71,6 +71,11 @@ footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px;
   nav a { margin-left:16px }
 }
 @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto } }
+.need { font-size:.92rem; color:#e2d8f2; margin:16px 0 0 }
+.need a { color:#fff }
+.steps { max-width:62ch; padding-left:1.3em; margin:20px 0 0 }
+.steps li { margin:0 0 10px }
+.later { margin-top:56px }
 </style>
 </head>
 <body>
@@ -79,7 +84,8 @@ footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px;
     <nav><b>Sapu</b><div><a href="#fitur">Fitur</a><a href="#pasang">Pasang</a><a href="https://github.com/ptkrisnaanggara/Sapu">GitHub</a></div></nav>
     <h1>Bersihkan Mac tanpa <span style="white-space:nowrap">menebak-nebak</span></h1>
     <p class="lead">Sapu menunjukkan apa yang memenuhi disk Anda dan alasannya. Anda yang memutuskan apa yang dibuang. Sumber terbuka, ditulis dengan Rust.</p>
-    <div class="actions"><a class="btn" href="#pasang">Pasang Sapu</a><a class="btn quiet" href="https://github.com/ptkrisnaanggara/Sapu">Lihat kodenya</a></div>
+    <div class="actions"><a class="btn" href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Unduh untuk Mac</a><a class="btn quiet" href="https://github.com/ptkrisnaanggara/Sapu">Lihat kodenya</a></div>
+    <p class="need">Gratis. macOS 11 atau lebih baru, Apple Silicon dan Intel. <a href="#pasang">Cara membukanya pertama kali</a></p>
   </div>
 </header>
 
@@ -131,7 +137,13 @@ footer { margin-top:96px; border-top:1px solid var(--line); padding:28px 0 44px;
   </div></section>
 
   <section id="pasang"><div class="wrap">
-    <h2>Pasang dari kode sumber</h2>
+    <h2>Pasang Sapu</h2>
+    <ol class="steps">
+      <li><a href="https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip">Unduh Sapu-macos.zip</a>, lalu buka berkasnya.</li>
+      <li>Pindahkan <strong>Sapu.app</strong> ke folder Applications, lalu buka.</li>
+      <li>macOS akan memblokirnya karena Sapu belum dinotarisasi Apple. Buka <strong>System Settings › Privacy &amp; Security</strong>, lalu klik <strong>Open Anyway</strong>.</li>
+    </ol>
+    <h2 class="later">Atau bangun dari kode sumber</h2>
     <p class="intro">Anda memerlukan <a href="https://rustup.rs">Rust</a> dan Xcode Command Line Tools di macOS 11 atau lebih baru.</p>
 <pre><code>git clone https://github.com/ptkrisnaanggara/Sapu.git
 cd Sapu

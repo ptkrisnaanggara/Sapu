@@ -27,7 +27,17 @@ jendelanya di belakang, atau saat Reduce Motion aktif di macOS.
 Bahasa dan efek suara diatur di kiri bawah jendela. Awalnya Sapu mengikuti bahasa Mac; `SAPU_LANG=id` atau
 `SAPU_LANG=en` memaksakan salah satunya, juga untuk baris perintah.
 
-## Menjalankan di Mac
+## Mengunduh
+
+**[Unduh Sapu untuk Mac](https://github.com/ptkrisnaanggara/Sapu/releases/latest/download/Sapu-macos.zip)** (macOS 11 atau lebih baru, Apple Silicon dan Intel)
+
+1. Buka `Sapu-macos.zip`, lalu pindahkan `Sapu.app` ke folder Applications.
+2. Buka Sapu. macOS akan memblokirnya karena aplikasi ini belum dinotarisasi Apple.
+3. Buka System Settings › Privacy & Security, lalu klik **Open Anyway**.
+
+Versi lain dan checksum SHA-256 ada di [halaman Releases](https://github.com/ptkrisnaanggara/Sapu/releases).
+
+## Menjalankan dari kode sumber
 
 ```sh
 cargo run --release              # membuka aplikasi
@@ -40,12 +50,6 @@ Tempat Sampah, dan daftar izin aplikasi bisa dibaca.
 Sapu.app ditandatangani secara lokal, jadi izin itu mungkin perlu diberikan ulang setelah membangun ulang.
 
 Menutup jendela hanya menyembunyikannya; Sapu tetap ada di menu bar. Pilih **Keluar** di sana untuk berhenti.
-
-### Mengunduh hasil build
-
-Setiap push diuji dan dibangun di macOS lewat GitHub Actions. Buka tab **Actions**, pilih build terakhir,
-lalu unduh `Sapu-macos`. Aplikasinya belum dinotarisasi Apple, jadi macOS akan memblokirnya saat pertama dibuka.
-Izinkan lewat System Settings › Privacy & Security › **Open Anyway**.
 
 ## Mencoba tanpa risiko
 
