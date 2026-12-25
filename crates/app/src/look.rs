@@ -444,7 +444,7 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, all: &[(T, &str)]
     });
 }
 
-fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
+pub fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
     a.lerp_to_gamma(b, t)
 }
 
@@ -660,6 +660,123 @@ pub fn icon(p: &Painter, view: View, c: Pos2, half: f32, color: Color32, width: 
             p.circle_stroke(c, half * 0.95, stroke);
             open(&[(0.0, -0.02), (0.0, 0.48)]);
             p.circle_filled(at(0.0, -0.42), width * 0.75, color);
+        }
+    }
+}
+
+/// Small solid signs for the menu bar panel, original to Sapu.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Glyph {
+    /// With a tick, or else an exclamation mark.
+    Shield(bool),
+    Check, Drive, Memory, Chip, Battery(u8, bool), Clock, Wifi, Up, Down, Bluetooth, Trash, Heart, Heat, Pulse, Brush, Gear,
+}
+
+/// Drawn within `h` of `c` in each direction.
+pub fn glyph(p: &Painter, g: Glyph, c: Pos2, h: f32, color: Color32) {
+    let at = |x: f32, y: f32| c + vec2(x, y) * h;
+    let line = |pts: &[(f32, f32)], w: f32| { p.add(Shape::line(pts.iter().map(|q| at(q.0, q.1)).collect(), Stroke::new(w * h, color))); };
+    let block = |x0: f32, y0: f32, x1: f32, y1: f32, r: f32, k: Color32| { p.rect_filled(Rect::from_min_max(at(x0, y0), at(x1, y1)), r * h, k); };
+    let frame = |x0: f32, y0: f32, x1: f32, y1: f32, r: f32, w: f32| { p.rect_stroke(Rect::from_min_max(at(x0, y0), at(x1, y1)), r * h, Stroke::new(w * h, color), egui::StrokeKind::Inside); };
+    let hole = Color32::from_rgb(52, 30, 104);
+    match g {
+        Glyph::Shield(fine) => {
+            // Straight top corners, sides that curve into the point.
+            let mut pts = vec![at(0.0, -1.05), at(0.42, -0.86), at(0.9, -0.76)];
+            pts.extend((0..=10).map(|i| { let t = i as f32 / 10.0; at(0.9 * (1.0 - t * t), -0.1 + 1.15 * t.powf(1.25)) }));
+            let left: Vec<_> = pts[1..pts.len() - 1].iter().rev().map(|q| pos2(2.0 * c.x - q.x, q.y)).collect();
+            pts.extend(left);
+            p.add(Shape::convex_polygon(pts, color, Stroke::NONE));
+            if fine {
+                p.add(Shape::line(vec![at(-0.38, 0.0), at(-0.1, 0.3), at(0.42, -0.32)], Stroke::new(0.2 * h, Color32::WHITE)));
+            } else {
+                block(-0.1, -0.5, 0.1, 0.18, 0.1, hole);
+                p.circle_filled(at(0.0, 0.45), 0.13 * h, hole);
+            }
+        }
+        Glyph::Check => line(&[(-0.95, 0.05), (-0.25, 0.75), (0.95, -0.7)], 0.32),
+        Glyph::Drive => {
+            p.add(Shape::convex_polygon(vec![at(-0.62, -0.85), at(0.62, -0.85), at(0.82, -0.66), at(0.98, 0.22), at(-0.98, 0.22), at(-0.82, -0.66)], color, Stroke::NONE));
+            block(-0.98, 0.36, 0.98, 0.9, 0.2, color);
+            block(0.42, 0.56, 0.74, 0.7, 0.05, hole);
+        }
+        Glyph::Memory => {
+            block(-0.98, -0.42, 0.98, 0.42, 0.2, color);
+            for i in 0..5 {
+                let x = -0.72 + 0.36 * i as f32;
+                line(&[(x, -0.94), (x, -0.58)], 0.14);
+                line(&[(x, 0.58), (x, 0.94)], 0.14);
+            }
+            block(-0.24, -0.07, 0.24, 0.07, 0.05, hole);
+        }
+        Glyph::Chip => {
+            frame(-0.98, -0.98, 0.98, 0.98, 0.36, 0.14);
+            block(-0.66, -0.66, 0.66, 0.66, 0.2, color);
+            p.circle_filled(at(0.32, 0.32), 0.12 * h, hole);
+        }
+        Glyph::Battery(percent, charging) => {
+            frame(-1.0, -0.52, 0.8, 0.52, 0.24, 0.13);
+            block(0.88, -0.2, 1.02, 0.2, 0.06, color);
+            let full = -0.79 + 1.38 * (percent as f32 / 100.0).clamp(0.08, 1.0);
+            block(-0.79, -0.31, full, 0.31, 0.08, color);
+            if charging {
+                let bolt = [(0.06, -0.72), (-0.42, 0.1), (-0.12, 0.1), (-0.24, 0.72), (0.24, -0.1), (-0.06, -0.1)].map(|q| at(q.0, q.1));
+                // Two convex halves, since the painter fills convex shapes only.
+                for half in [[bolt[0], bolt[1], bolt[2], bolt[5]], [bolt[2], bolt[3], bolt[4], bolt[5]]] {
+                    p.add(Shape::convex_polygon(half.to_vec(), Color32::WHITE, Stroke::new(0.12 * h, hole)));
+                }
+            }
+        }
+        Glyph::Clock => {
+            p.circle_filled(c, h * 0.95, color);
+            p.add(Shape::line(vec![at(0.0, -0.55), at(0.0, 0.05), at(0.4, 0.25)], Stroke::new(0.17 * h, hole)));
+        }
+        Glyph::Wifi => {
+            for r in [1.35, 0.88] {
+                p.add(Shape::line(arc(at(0.0, 0.62), h * r, -TAU * 0.375, -TAU * 0.125), Stroke::new(0.24 * h, color)));
+            }
+            p.circle_filled(at(0.0, 0.5), 0.25 * h, color);
+        }
+        Glyph::Up | Glyph::Down => {
+            let s = if g == Glyph::Up { 1.0 } else { -1.0 };
+            line(&[(0.0, 0.95 * s), (0.0, -0.85 * s)], 0.27);
+            line(&[(-0.68, -0.2 * s), (0.0, -0.9 * s), (0.68, -0.2 * s)], 0.27);
+        }
+        Glyph::Bluetooth => {
+            block(-0.72, -1.0, 0.72, 1.0, 0.42, color);
+            p.add(Shape::line([(-0.34, -0.32), (0.32, 0.32), (0.0, 0.62), (0.0, -0.62), (0.32, -0.32), (-0.34, 0.32)].map(|q| at(q.0, q.1)).to_vec(), Stroke::new(0.14 * h, hole)));
+        }
+        Glyph::Trash => {
+            block(-0.85, -0.8, 0.85, -0.56, 0.1, color);
+            block(-0.3, -1.0, 0.3, -0.7, 0.1, color);
+            p.add(Shape::convex_polygon(vec![at(-0.7, -0.42), at(0.7, -0.42), at(0.56, 0.98), at(-0.56, 0.98)], color, Stroke::NONE));
+        }
+        Glyph::Heart => {
+            p.circle_filled(at(-0.45, -0.3), 0.52 * h, color);
+            p.circle_filled(at(0.45, -0.3), 0.52 * h, color);
+            p.add(Shape::convex_polygon(vec![at(-0.86, 0.04), at(-0.45, -0.3), at(0.45, -0.3), at(0.86, 0.04), at(0.0, 0.92)], color, Stroke::NONE));
+        }
+        Glyph::Heat => {
+            frame(-0.36, -1.0, 0.24, 0.6, 0.3, 0.14);
+            p.circle_filled(at(-0.06, 0.6), 0.42 * h, color);
+            line(&[(-0.06, -0.4), (-0.06, 0.6)], 0.2);
+            for y in [-0.7, -0.35, 0.0] {
+                line(&[(0.44, y), (0.76, y)], 0.12);
+            }
+        }
+        Glyph::Pulse => icon(p, View::Status, c, h, color, 0.2 * h),
+        Glyph::Brush => {
+            block(-0.95, -0.98, 0.95, -0.66, 0.08, color);
+            p.add(Shape::convex_polygon(vec![at(-0.95, -0.5), at(0.95, -0.5), at(0.26, 0.04), at(-0.26, 0.04)], color, Stroke::NONE));
+            block(-0.23, -0.1, 0.23, 1.08, 0.2, color);
+        }
+        Glyph::Gear => {
+            for i in 0..8 {
+                let d = Vec2::angled(TAU * i as f32 / 8.0) * h;
+                p.line_segment([c + d * 0.6, c + d * 0.98], Stroke::new(0.36 * h, color));
+            }
+            p.circle_filled(c, 0.74 * h, color);
+            p.circle_filled(c, 0.3 * h, hole);
         }
     }
 }

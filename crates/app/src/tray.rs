@@ -1,7 +1,11 @@
 //! Menu bar item. macOS only; elsewhere the app behaves as a plain window.
 
+use eframe::egui::Rect;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Action {
+    /// The icon was clicked: where it is, and the screen it is on, in points from the top left of the main screen.
+    Panel { icon: Rect, screen: Rect },
     Open,
     Quit,
 }
@@ -9,54 +13,72 @@ pub enum Action {
 #[cfg(not(target_os = "macos"))]
 pub use stand_in::Tray;
 
-/// Lets the hide/open/quit behaviour be exercised on a development machine that is not a Mac:
-/// lines reading `open` or `quit` written to the pipe named by `SAPU_TRAY_PIPE` act as menu clicks.
+/// Lets the panel and the hide/open/quit behaviour be exercised on a development machine that is not a Mac:
+/// lines reading `panel`, `open` or `quit` written to the pipe named by `SAPU_TRAY_PIPE` act as clicks.
 #[cfg(not(target_os = "macos"))]
 mod stand_in {
     use super::Action;
+    use eframe::egui::{self, Rect, pos2, vec2};
     use std::io::BufRead;
     use std::sync::mpsc::{Receiver, channel};
 
     pub struct Tray(Receiver<Action>);
 
     impl Tray {
-        pub fn new(ctx: &eframe::egui::Context) -> Option<Tray> {
+        pub fn new(ctx: &egui::Context) -> Option<Tray> {
             let pipe = std::env::var_os("SAPU_TRAY_PIPE")?;
             let (tx, rx) = channel();
             let ctx = ctx.clone();
             std::thread::spawn(move || {
                 while let Ok(f) = std::fs::File::open(&pipe) {
                     for line in std::io::BufReader::new(f).lines().map_while(Result::ok) {
-                        let _ = tx.send(if line == "quit" { Action::Quit } else { Action::Open });
+                        let _ = tx.send(match line.as_str() {
+                            "quit" => Action::Quit,
+                            "panel" => Action::Panel { icon: Rect::from_min_size(pos2(1200.0, 0.0), vec2(30.0, 24.0)), screen: Rect::from_min_size(pos2(0.0, 0.0), vec2(1440.0, 900.0)) },
+                            _ => Action::Open,
+                        });
                         ctx.request_repaint();
                     }
                 }
             });
             Some(Tray(rx))
         }
-        pub fn update(&self, _: &sapu_core::monitor::Snapshot) {}
+        pub fn update(&self, _: &sapu_core::monitor::Snapshot, _: bool) {}
         pub fn actions(&self) -> Vec<Action> {
             self.0.try_iter().collect()
+        }
+        pub fn place(&self) -> Option<Action> {
+            None
         }
     }
 }
 
+/// Asks an app to quit as its own menu would, so it can still offer to save.
+pub fn quit_app(pid: u32) -> bool {
+    #[cfg(target_os = "macos")]
+    return objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(pid as i32).is_some_and(|a| a.terminate());
+    #[cfg(not(target_os = "macos"))]
+    { let _ = pid; false }
+}
+
 #[cfg(target_os = "macos")]
-pub use mac::Tray;
+pub use mac::{Tray, dress};
 
 #[cfg(target_os = "macos")]
 mod mac {
     use super::Action;
-    use eframe::egui;
+    use eframe::egui::{self, Rect, pos2, vec2};
+    use objc2_app_kit::{NSApplication, NSScreen, NSWindowCollectionBehavior};
+    use objc2_foundation::MainThreadMarker;
     use sapu_core::lang::t;
-    use sapu_core::{human, monitor, tf};
+    use sapu_core::monitor;
+    use std::sync::Arc;
     use std::sync::mpsc::{Receiver, channel};
-    use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-    use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
+    use tray_icon::menu::{Menu, MenuEvent, MenuItem};
+    use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
     pub struct Tray {
         icon: TrayIcon,
-        lines: [MenuItem; 5],
         /// Kept to follow a change of language.
         commands: [MenuItem; 2],
         actions: Receiver<Action>,
@@ -80,32 +102,63 @@ mod mac {
         Icon::from_rgba(px, N as u32, N as u32).ok()
     }
 
+    /// Turns the icon's place, given in pixels of its own screen, into points, and finds that screen.
+    fn locate(icon: tray_icon::Rect) -> Option<Action> {
+        let screens = NSScreen::screens(MainThreadMarker::new()?);
+        // macOS measures from the bottom of the first screen.
+        let height = screens.iter().next()?.frame().size.height;
+        let mut all = screens.iter().map(|s| {
+            let (f, k) = (s.frame(), s.backingScaleFactor());
+            let screen = Rect::from_min_size(pos2(f.origin.x as f32, (height - f.origin.y - f.size.height) as f32), vec2(f.size.width as f32, f.size.height as f32));
+            let icon = Rect::from_min_size(pos2((icon.position.x / k) as f32, (icon.position.y / k) as f32), vec2((icon.size.width as f64 / k) as f32, (icon.size.height as f64 / k) as f32));
+            Action::Panel { icon, screen }
+        }).collect::<Vec<_>>();
+        let at = all.iter().position(|a| matches!(a, Action::Panel { icon, screen } if screen.contains(icon.center()))).unwrap_or(0);
+        Some(all.swap_remove(at))
+    }
+
+    /// Lets a panel appear on the space in use, also over full-screen apps, and gives it a shadow that
+    /// follows its round corners.
+    pub fn dress(title: &str) {
+        let Some(mtm) = MainThreadMarker::new() else { return };
+        for w in NSApplication::sharedApplication(mtm).windows().iter().filter(|w| w.title().to_string() == title) {
+            let want = NSWindowCollectionBehavior::MoveToActiveSpace | NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle;
+            if w.collectionBehavior() != want {
+                w.setCollectionBehavior(want);
+                w.setHasShadow(true);
+            }
+            w.invalidateShadow();
+        }
+    }
+
     impl Tray {
         /// Must run on the main thread with the event loop already started.
         pub fn new(ctx: &egui::Context) -> Option<Tray> {
-            let info = || MenuItem::new("…", false, None);
-            let lines = [info(), info(), info(), info(), info()];
-            let open = MenuItem::new("Sapu", true, None);
-            let quit = MenuItem::new("…", true, None);
+            // A plain menu stays on the secondary click, where macOS users look for one.
+            let (open, quit) = (MenuItem::new("Sapu", true, None), MenuItem::new("…", true, None));
             let menu = Menu::new();
-            for l in &lines {
-                menu.append(l).ok()?;
-            }
-            menu.append(&PredefinedMenuItem::separator()).ok()?;
             menu.append(&open).ok()?;
             menu.append(&quit).ok()?;
-            let icon = TrayIconBuilder::new().with_menu(Box::new(menu)).with_icon_templated(broom()?)
+            let icon = TrayIconBuilder::new().with_menu(Box::new(menu)).with_menu_on_left_click(false).with_icon_templated(broom()?)
                 .with_tooltip("Sapu").build().ok()?;
 
             let (tx, actions) = channel();
             let commands = [open.clone(), quit.clone()];
-            let (open, quit, ctx) = (open.id().clone(), quit.id().clone(), ctx.clone());
-            MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
+            let (open, quit) = (open.id().clone(), quit.id().clone());
+            let (menu_tx, menu_ctx) = (tx.clone(), ctx.clone());
+            MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
                 let action = if e.id == open { Action::Open } else if e.id == quit { Action::Quit } else { return };
-                let _ = tx.send(action);
-                ctx.request_repaint();
+                let _ = menu_tx.send(action);
+                menu_ctx.request_repaint();
             })));
-            let tray = Tray { icon, lines, commands, actions };
+            let ctx = ctx.clone();
+            TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+                if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e && let Some(a) = locate(rect) {
+                    let _ = tx.send(a);
+                    ctx.request_repaint();
+                }
+            }));
+            let tray = Tray { icon, commands, actions };
             tray.name_commands();
             Some(tray)
         }
@@ -115,23 +168,18 @@ mod mac {
             self.commands[1].set_text(t("Keluar", "Quit"));
         }
 
-        pub fn update(&self, s: &monitor::Snapshot) {
+        pub fn update(&self, s: &monitor::Snapshot, percent: bool) {
             self.name_commands();
-            let ram = s.mem_used as f32 / s.mem_total.max(1) as f32 * 100.0;
-            self.icon.set_title(Some(format!("{:.0}%", s.cpu)));
-            self.lines[0].set_text(format!("CPU: {:.0}%", s.cpu));
-            self.lines[1].set_text(tf!("RAM: {ram:.0}% ({} dari {})", "RAM: {ram:.0}% ({} of {})", human(s.mem_used), human(s.mem_total)));
-            self.lines[2].set_text(tf!("Disk: {} tersisa", "Disk: {} free", human(s.disk_free)));
-            self.lines[3].set_text(match &s.battery {
-                Some(b) => format!("{}: {}%{}", t("Baterai", "Battery"), b.percent, if b.charging { t(", terhubung ke daya", ", plugged in") } else { "" }),
-                None => tf!("Jaringan: ↓ {}/dtk  ↑ {}/dtk", "Network: ↓ {}/s  ↑ {}/s", human(s.rx_per_s), human(s.tx_per_s)),
-            });
-            let problems: Vec<_> = monitor::health(s).into_iter().map(|p| p.1).collect();
-            self.lines[4].set_text(if problems.is_empty() { t("Tidak ada masalah", "No problems").to_owned() } else { format!("⚠ {}", problems.join("; ")) });
+            self.icon.set_title(percent.then(|| format!("{:.0}%", s.cpu)));
         }
 
         pub fn actions(&self) -> Vec<Action> {
             self.actions.try_iter().collect()
+        }
+
+        /// What a click on the icon would send.
+        pub fn place(&self) -> Option<Action> {
+            locate(self.icon.rect()?)
         }
     }
 }

@@ -39,6 +39,21 @@ fn reasons(a: &Agent) -> Vec<&'static str> {
     r
 }
 
+/// Outcome of the quick check behind the menu bar panel.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Startup {
+    pub checked: usize,
+    /// Label and reason.
+    pub suspicious: Vec<(String, String)>,
+}
+
+/// Looks only at items that start automatically: quick, and needs no permission.
+pub fn startup(env: &Env) -> Startup {
+    let all = agents(env);
+    let suspicious = all.iter().map(|a| (a.label.clone(), reasons(a).join("; "))).filter(|x| !x.1.is_empty()).collect();
+    Startup { checked: all.len(), suspicious }
+}
+
 pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
     p.set_stage(t("Memeriksa item yang berjalan otomatis", "Checking items that start automatically"));
     let mut mine = Group::new(t("Item mencurigakan", "Suspicious items"), t("Cocok dengan pola malware, tetapi belum tentu berbahaya. Periksa alasannya.", "Matches malware patterns, but is not necessarily harmful. Check the reason."), Safety::Review);

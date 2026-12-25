@@ -449,3 +449,74 @@ fn app_icons_are_read_and_broken_ones_ignored() {
         assert!(apps::icon(&app).is_none());
     }
 }
+
+#[test]
+fn reads_what_the_menu_shows() {
+    let v = vitals::memory("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                    5000.\nPages active:                 100.\nPages wired down:              20.\nPages occupied by compressor:  3.\n").unwrap();
+    assert_eq!((v.active, v.wired, v.compressed), (1_638_400, 327_680, 49_152));
+
+    let ioreg = r#"<?xml version="1.0"?><plist version="1.0"><array><dict><key>CycleCount</key><integer>61</integer><key>MaxCapacity</key><integer>100</integer><key>AppleRawMaxCapacity</key><integer>4650</integer><key>DesignCapacity</key><integer>5000</integer><key>Temperature</key><integer>2940</integer></dict></array></plist>"#;
+    let p = vitals::power("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t79%; discharging; 2:12 remaining present: true", ioreg).unwrap();
+    assert_eq!((p.battery.percent, p.minutes, p.cycles, p.health, p.temperature), (79, Some(132), Some(61), Some(93), Some(29.4)));
+    let p = vitals::power("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true", "").unwrap();
+    assert_eq!((p.minutes, p.health), (None, None));
+    let p = vitals::power("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t50%; discharging; (no estimate) present: true", "").unwrap();
+    assert_eq!(p.minutes, None);
+    assert_eq!(vitals::power("Now drawing from 'AC Power'", ""), None);
+
+    let ports = "\nHardware Port: Ethernet\nDevice: en5\nEthernet Address: a\n\nHardware Port: Wi-Fi\nDevice: en0\nEthernet Address: b\n\nVLAN Configurations\n";
+    let route = |i: &str| format!("   route to: default\n  interface: {i}\n      flags: <UP>\n");
+    assert_eq!(vitals::link(&route("en0"), ports).as_deref(), Some("Wi-Fi"));
+    assert_eq!(vitals::link(&route("utun4"), ports).as_deref(), Some("VPN"));
+    assert_eq!(vitals::link(&route("en9"), ports).as_deref(), Some("en9"));
+    assert_eq!(vitals::link("", ports), None);
+
+    let device = |name: &str, facts: &str| format!("<dict><key>{name}</key><dict>{facts}</dict></dict>");
+    let report = |key: &str, devices: String| format!(r#"<?xml version="1.0"?><plist version="1.0"><array><dict><key>_items</key><array><dict><key>{key}</key><array>{devices}</array></dict></array></dict></array></plist>"#);
+    let level = |k: &str, v: &str| format!("<key>{k}</key><string>{v}</string>");
+    let new = report("device_connected", device("Buds", &(level("device_batteryLevelLeft", "90%") + &level("device_batteryLevelRight", "71%"))) + &device("Phone", ""));
+    let found: Vec<_> = vitals::bluetooth(&new).into_iter().map(|d| (d.name, d.battery)).collect();
+    assert_eq!(found, [("Buds".to_owned(), Some(71)), ("Phone".to_owned(), None)]);
+    let old = report("device_title", device("On", &level("device_isconnected", "attrib_Yes")) + &device("Off", &level("device_isconnected", "attrib_No")));
+    assert_eq!(vitals::bluetooth(&old).len(), 1);
+
+    let s = vitals::parse_speed("{\n  \"base_rtt\" : 21.5,\n  \"dl_throughput\" : 152030400,\n  \"ul_throughput\" : 20100000\n}").unwrap();
+    assert_eq!((s.down, s.up), (152_030_400.0, 20_100_000.0));
+    assert_eq!(vitals::parse_speed("{}"), None);
+}
+
+#[test]
+fn helpers_count_towards_their_app() {
+    let p = |pid, exe: &str, cpu, mem| (pid, "proses".to_owned(), Some(std::path::PathBuf::from(exe)), cpu, mem);
+    let mut v = monitor::consumers([
+        p(50, "/Applications/A.app/Contents/Frameworks/X.framework/Helpers/A Helper.app/Contents/MacOS/A Helper", 2.0, 10),
+        p(70, "/Applications/A.app/Contents/MacOS/A", 1.0, 5),
+        p(80, "/usr/libexec/x", 0.0, 7),
+    ].into_iter());
+    v.sort_by_key(|c| c.mem);
+    assert_eq!((v[0].name.as_str(), v[0].app.is_none()), ("proses", true));
+    assert_eq!((v[1].name.as_str(), v[1].pid, v[1].cpu, v[1].mem), ("A", 70, 3.0, 15));
+}
+
+#[test]
+fn startup_check_agrees_with_the_full_scan() {
+    let m = mac();
+    let s = protection::startup(&m.env);
+    assert_eq!(s.checked, 4);
+    assert_eq!(s.suspicious.len(), 2);
+}
+
+/// Reads the Mac the tests run on, which no example text can stand in for.
+#[test]
+#[cfg(target_os = "macos")]
+fn reads_this_mac() {
+    if std::env::var_os("SAPU_ROOT").is_some() {
+        return;
+    }
+    let v = vitals::Reader::default().read(&Env::detect().unwrap());
+    println!("{v:#?}");
+    assert!(!v.model.is_empty() && !v.chip.is_empty());
+    assert!(v.pressure.is_some_and(|p| p < 100));
+    assert!(v.memory.is_some_and(|m| m.active > 0 && m.wired > 0));
+    assert!(v.link.is_some());
+}

@@ -2,6 +2,7 @@ use crate::lang::t;
 use crate::tf;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use sysinfo::{Disks, Networks, ProcessesToUpdate, System};
@@ -20,6 +21,11 @@ pub struct Snapshot {
     pub battery: Option<Battery>,
     /// Name, CPU percent, memory.
     pub top: Vec<(String, f32, u64)>,
+    /// Apps with all their helper processes, and other programs.
+    #[serde(skip)]
+    pub by_memory: Vec<Consumer>,
+    #[serde(skip)]
+    pub by_cpu: Vec<Consumer>,
     pub uptime: u64,
     pub os: String,
 }
@@ -28,6 +34,43 @@ pub struct Snapshot {
 pub struct Battery {
     pub percent: u8,
     pub charging: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Consumer {
+    pub name: String,
+    /// The main process.
+    pub pid: u32,
+    pub cpu: f32,
+    pub mem: u64,
+    /// Bundle of the app; `None` for programs without one.
+    pub app: Option<PathBuf>,
+}
+
+/// The outermost bundle a program belongs to, so that helpers count towards their app.
+pub fn bundle_of(exe: &Path) -> Option<&Path> {
+    exe.ancestors().filter(|a| a.extension().is_some_and(|e| e == "app")).last()
+}
+
+/// Adds up processes by app.
+pub fn consumers(processes: impl Iterator<Item = (u32, String, Option<PathBuf>, f32, u64)>) -> Vec<Consumer> {
+    let mut apps: HashMap<PathBuf, Consumer> = HashMap::new();
+    let mut out = vec![];
+    for (pid, name, exe, cpu, mem) in processes {
+        let Some(app) = exe.as_deref().and_then(bundle_of) else {
+            out.push(Consumer { name, pid, cpu, mem, app: None });
+            continue;
+        };
+        let c = apps.entry(app.to_owned()).or_insert_with(|| Consumer { name: app.file_stem().unwrap_or_default().to_string_lossy().into_owned(), app: Some(app.to_owned()), ..Default::default() });
+        c.cpu += cpu;
+        c.mem += mem;
+        // Helpers live deeper inside, or in bundles of their own.
+        if exe.as_deref().and_then(Path::parent) == Some(&app.join("Contents/MacOS")) && (c.pid == 0 || pid < c.pid) {
+            c.pid = pid;
+        }
+    }
+    out.extend(apps.into_values());
+    out
 }
 
 pub struct Monitor {
@@ -63,6 +106,13 @@ impl Monitor {
             .map(|p| (p.name().to_string_lossy().into_owned(), p.cpu_usage(), p.memory())).collect();
         top.sort_by_key(|t| std::cmp::Reverse(t.2));
         top.truncate(6);
+        let mut by_memory = consumers(self.sys.processes().iter().filter(|(_, p)| p.thread_kind().is_none())
+            .map(|(pid, p)| (pid.as_u32(), p.name().to_string_lossy().into_owned(), p.exe().map(Path::to_owned), p.cpu_usage(), p.memory())));
+        let mut by_cpu = by_memory.clone();
+        by_memory.sort_by_key(|c| std::cmp::Reverse(c.mem));
+        by_cpu.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
+        by_memory.truncate(5);
+        by_cpu.truncate(5);
         // Loopback traffic never leaves the machine.
         let rate = |f: fn(&sysinfo::NetworkData) -> u64| -> u64 {
             let sum: u64 = self.net.iter().filter(|(n, _)| !n.to_string_lossy().starts_with("lo")).map(|(_, d)| f(d)).sum();
@@ -80,6 +130,8 @@ impl Monitor {
             tx_per_s: rate(|d| d.transmitted()),
             battery: self.battery(),
             top,
+            by_memory,
+            by_cpu,
             uptime: System::uptime().unwrap_or_default(),
             os: System::long_os_version().unwrap_or_default(),
         }

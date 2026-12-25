@@ -1,10 +1,14 @@
 //! Visits every page and saves pictures of it, for the documentation and to prove on CI that the window
 //! really draws. Runs with `SAPU_TOUR=<folder>`, only on a fake Mac, and never removes anything.
 
+use super::menu::Tab;
 use super::*;
 use std::time::Instant;
 
 const SETTLE: Duration = Duration::from_millis(1700);
+
+/// The panel in its own window, photographed by macOS since the app cannot see it as a whole.
+const REAL: &str = "menu-asli";
 
 type Step = (&'static str, fn(&mut Sapu));
 
@@ -29,6 +33,26 @@ const STEPS: &[Step] = &[
     ("ketentuan", |s| s.about_tab = AboutTab::Terms),
     ("privasi", |s| s.about_tab = AboutTab::Privacy),
     ("lisensi", |s| s.about_tab = AboutTab::Licenses),
+    ("menu", |s| s.preview = Some(None)),
+    ("menu-perlindungan", |s| s.preview = Some(Some(Tab::Protection))),
+    ("menu-disk", |s| s.preview = Some(Some(Tab::Disk))),
+    ("menu-memori", |s| s.preview = Some(Some(Tab::Memory))),
+    ("menu-baterai", |s| s.preview = Some(Some(Tab::Battery))),
+    ("menu-cpu", |s| s.preview = Some(Some(Tab::Cpu))),
+    ("menu-jaringan", |s| s.preview = Some(Some(Tab::Network))),
+    ("menu-perangkat", |s| s.preview = Some(Some(Tab::Devices))),
+    ("menu-pengaturan", |s| s.preview = Some(Some(Tab::Settings))),
+    (REAL, |s| {
+        // As a click on the icon would, but with the main window out of the way.
+        s.preview = None;
+        if let Some(tray::Action::Panel { icon, screen }) = s.tray.as_ref().and_then(|t| t.place()) {
+            s.window_hidden = true;
+            s.ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+            let ctx = s.ctx.clone();
+            s.toggle_menu(&ctx, icon, screen);
+            s.menu.lock().unwrap().tab = Some(Tab::Cpu);
+        }
+    }),
 ];
 
 pub struct Tour {
@@ -45,7 +69,10 @@ impl Tour {
         if env.is_real() || std::fs::create_dir_all(&dir).is_err() {
             return None;
         }
-        Some(Tour { dir, next: 0, since: Instant::now(), began: false, saved: Arc::new(AtomicBool::new(true)) })
+        // `SAPU_TOUR_FROM=menu` skips to the step of that name.
+        let from = std::env::var("SAPU_TOUR_FROM").unwrap_or_default();
+        let next = STEPS.iter().position(|x| x.0 == from).unwrap_or(0);
+        Some(Tour { dir, next, since: Instant::now(), began: false, saved: Arc::new(AtomicBool::new(true)) })
     }
 
     pub fn step(&mut self, s: &mut Sapu) {
@@ -64,6 +91,11 @@ impl Tour {
             (self.began, self.since) = (true, Instant::now());
         } else if self.since.elapsed() > SETTLE {
             let (file, saved) = (self.dir.join(format!("{name}.png")), self.saved.clone());
+            if *name == REAL {
+                let _ = std::process::Command::new("/usr/sbin/screencapture").arg("-x").arg(&file).status();
+                (self.next, self.began) = (self.next + 1, false);
+                return;
+            }
             saved.store(false, Relaxed);
             s.ctx.request_screenshot(move |shot| {
                 let [w, h] = shot.resolution();

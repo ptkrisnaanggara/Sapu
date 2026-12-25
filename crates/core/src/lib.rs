@@ -19,5 +19,6 @@ pub mod performance;
 pub mod privacy;
 pub mod protection;
 pub mod safety;
+pub mod vitals;
 
 pub use model::*;

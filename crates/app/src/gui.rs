@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+mod menu;
 mod pages;
 mod tour;
 
@@ -117,9 +118,15 @@ struct Sapu {
     access: Access,
     access_hidden: bool,
     tray: Option<tray::Tray>,
+    menu: menu::Shared,
+    /// Woken early when the panel opens.
+    sampler: std::thread::Thread,
     alerts: monitor::Alerts,
     /// Window closed into the menu bar; the monitor thread slows down meanwhile.
     hidden: Arc<AtomicBool>,
+    window_hidden: bool,
+    /// Pictures of the menu bar panel are taken inside the main window.
+    preview: Option<Option<menu::Tab>>,
     quitting: bool,
     cloud: Option<Vec<Account>>,
     agents: Option<Vec<Agent>>,
@@ -147,7 +154,9 @@ pub fn run(env: Env) -> eframe::Result {
             // On macOS the gradient runs under the title bar.
             .with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false)
             // An empty icon keeps the one from the app bundle; otherwise eframe puts its own in the Dock.
-            .with_icon(egui::IconData::default()),
+            .with_icon(egui::IconData::default())
+            // Chooses a surface with transparency, which the panel's round corners need.
+            .with_transparent(true),
         ..Default::default()
     };
     eframe::run_native("Sapu", options, Box::new(|cc| Ok(Box::new({
@@ -172,19 +181,22 @@ impl Sapu {
         let c = ctx.clone();
         let hidden = Arc::new(AtomicBool::new(false));
         let slow = hidden.clone();
-        std::thread::spawn(move || {
+        let sampler = std::thread::spawn(move || {
             let Ok(mut m) = monitor::Monitor::new() else { return };
             loop {
-                std::thread::sleep(Duration::from_secs(if slow.load(Relaxed) { 10 } else { 2 }));
+                std::thread::park_timeout(Duration::from_secs(if slow.load(Relaxed) { 10 } else { 2 }));
                 if stat_tx.send(m.sample()).is_err() {
                     return;
                 }
                 c.request_repaint();
             }
-        });
+        }).thread().clone();
+        // The main window itself covers its whole area.
+        ctx.send_viewport_cmd(egui::ViewportCommand::Transparent(false));
         let (access, tray) = (access::full_disk(&env), tray::Tray::new(&ctx));
+        let menu = Arc::new(std::sync::Mutex::new(menu::Menu::new(env.clone(), access, muted)));
         Sapu {
-            lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, quitting: false,
+            menu, sampler, lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, window_hidden: false, preview: None, quitting: false,
             ctx, tx, rx, stats, stat: None, cpu_history: vec![], view: View::Care,
             cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall, about_tab: AboutTab::Sapu,
             job: None, found: HashMap::new(), apps: None, filter: String::new(), plan: None, updates: None,
@@ -248,13 +260,21 @@ impl Sapu {
                 self.cpu_history.remove(0);
             }
             if let Some(t) = &self.tray {
-                t.update(&s);
+                t.update(&s, self.menu.lock().unwrap().percent);
                 for text in self.alerts.update(&monitor::health(&s), std::time::Instant::now()) {
                     std::thread::spawn(move || monitor::notify(&text));
                 }
             }
             if self.access == Access::Missing {
                 self.access = access::full_disk(&self.env);
+            }
+            {
+                let mut m = self.menu.lock().unwrap();
+                m.push(&s);
+                m.access = self.access;
+            }
+            for id in [menu::main_id(), menu::side_id()] {
+                self.ctx.request_repaint_of(id);
             }
             self.stat = Some(s);
         }
@@ -371,6 +391,7 @@ impl Sapu {
 
     fn set_muted(&mut self, on: bool) {
         self.muted = on;
+        self.menu.lock().unwrap().muted = on;
         let file = self.env.lib(MUTE_FILE);
         // Forgetting the choice at the next start is the worst that can happen here.
         let _ = if on {
@@ -437,26 +458,169 @@ impl Sapu {
     }
 }
 
+impl Sapu {
+    fn show_window(&mut self, ctx: &egui::Context) {
+        self.window_hidden = false;
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Visible(true));
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    fn quit(&mut self, ctx: &egui::Context) {
+        self.quitting = true;
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
+    }
+
+    /// A click on the menu bar icon opens the panel, and another one closes it.
+    fn toggle_menu(&mut self, ctx: &egui::Context, icon: Rect, screen: Rect) {
+        let mut m = self.menu.lock().unwrap();
+        // Clicking the icon may already have closed the panel by taking the keyboard away from it.
+        if m.place.is_some() {
+            m.close();
+            return;
+        }
+        if m.closed.is_some_and(|t| t.elapsed() < Duration::from_millis(250)) {
+            return;
+        }
+        m.open(menu::Place::new(icon, screen));
+        drop(m);
+        menu::collect(&self.menu, ctx);
+        self.hidden.store(false, Relaxed);
+        self.sampler.unpark();
+    }
+
+    /// Carries out what was clicked in the panel.
+    fn menu_acts(&mut self, ctx: &egui::Context) {
+        use menu::Go;
+        let acts = std::mem::take(&mut self.menu.lock().unwrap().acts);
+        for go in acts {
+            // Whatever needs the main window or a system dialog takes the panel's place.
+            if !matches!(go, Go::Speed | Go::Eject(_) | Go::QuitApp(_) | Go::English(_) | Go::Muted(_) | Go::Percent(_)) {
+                self.menu.lock().unwrap().close();
+            }
+            match go {
+                Go::Close => {}
+                Go::Show(view) => {
+                    self.view = view;
+                    self.show_window(ctx);
+                }
+                Go::Care => {
+                    self.view = View::Care;
+                    self.show_window(ctx);
+                    if self.job.is_none() {
+                        self.act(Act::Care);
+                    }
+                }
+                Go::Scan(m) => {
+                    match m {
+                        Module::Threats => (self.view, self.protection) = (View::Protection, ProtectionTab::Threats),
+                        Module::Duplicates => (self.view, self.clutter) = (View::Clutter, m),
+                        _ => (self.view, self.cleanup) = (View::Cleanup, m),
+                    }
+                    self.show_window(ctx);
+                    if self.job.is_none() {
+                        self.act(Act::Scan(vec![m]));
+                    }
+                }
+                Go::Access => {
+                    let _ = access::open_settings(&self.env);
+                }
+                Go::FreeRam => {
+                    let (menu, env, ctx) = (self.menu.clone(), self.env.clone(), ctx.clone());
+                    if std::mem::replace(&mut menu.lock().unwrap().freeing, true) {
+                        continue;
+                    }
+                    std::thread::spawn(move || {
+                        let r = TASKS.iter().find(|t| t.id == "ram").map(|t| performance::run_task(&env, t));
+                        menu.lock().unwrap().freeing = false;
+                        // The password dialog closed the panel, so the outcome comes as a notification.
+                        monitor::notify(&match r {
+                            Some(Err(e)) => tf!("RAM tidak dibebaskan: {e}", "RAM was not freed: {e}"),
+                            _ => t("RAM sudah dibebaskan.", "RAM has been freed.").into(),
+                        });
+                        ctx.request_repaint_of(menu::main_id());
+                    });
+                }
+                Go::Speed => {
+                    let (menu, env, ctx) = (self.menu.clone(), self.env.clone(), ctx.clone());
+                    if std::mem::replace(&mut menu.lock().unwrap().testing, true) {
+                        continue;
+                    }
+                    std::thread::spawn(move || {
+                        let r = vitals::speed(&env);
+                        let mut m = menu.lock().unwrap();
+                        (m.testing, m.speed) = (false, Some(r));
+                        drop(m);
+                        ctx.request_repaint_of(menu::main_id());
+                        ctx.request_repaint_of(menu::side_id());
+                    });
+                }
+                Go::Eject(drive) => {
+                    let (menu, env, ctx) = (self.menu.clone(), self.env.clone(), ctx.clone());
+                    std::thread::spawn(move || {
+                        let r = vitals::eject(&env, &drive);
+                        let mut m = menu.lock().unwrap();
+                        if r.is_ok() {
+                            m.forget(&drive);
+                        }
+                        m.note = Some(r.map(|_| String::new()));
+                        drop(m);
+                        ctx.request_repaint_of(menu::main_id());
+                        ctx.request_repaint_of(menu::side_id());
+                    });
+                }
+                Go::QuitApp(pid) => {
+                    tray::quit_app(pid);
+                    self.sampler.unpark();
+                }
+                Go::English(on) => {
+                    // Results of a running job would come in the old language.
+                    if self.job.is_none() {
+                        self.set_english(on);
+                    }
+                    ctx.request_repaint_of(menu::main_id());
+                    ctx.request_repaint_of(menu::side_id());
+                }
+                Go::Muted(on) => self.set_muted(on),
+                Go::Percent(on) => {
+                    self.menu.lock().unwrap().set_percent(on);
+                    if let (Some(t), Some(s)) = (&self.tray, &self.stat) {
+                        t.update(s, on);
+                    }
+                }
+                Go::CleanScreen => self.menu.lock().unwrap().clean_screen(),
+                Go::Quit => self.quit(ctx),
+            }
+        }
+    }
+}
+
 impl eframe::App for Sapu {
+    /// The panels round their corners off, so what is behind them has to show.
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+
     /// Also runs while the window is hidden, which keeps the menu bar item alive.
     fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         self.receive();
         for a in self.tray.iter().flat_map(|t| t.actions()).collect::<Vec<_>>() {
             match a {
-                tray::Action::Open => {
-                    self.hidden.store(false, Relaxed);
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
-                }
-                tray::Action::Quit => {
-                    self.quitting = true;
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                tray::Action::Panel { icon, screen } => self.toggle_menu(ctx, icon, screen),
+                tray::Action::Open => self.show_window(ctx),
+                tray::Action::Quit => self.quit(ctx),
             }
+        }
+        self.menu_acts(ctx);
+        let panel = self.menu.lock().unwrap().active();
+        self.hidden.store(self.window_hidden && !panel, Relaxed);
+        if panel || self.tour.is_some() {
+            // Windows are only created by a full pass, which a hidden main window would skip.
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::RequestPaintWhileHidden);
         }
         // With a menu bar item, closing the window only hides it.
         if self.tray.is_some() && !self.quitting && ctx.input(|i| i.viewport().close_requested()) {
-            self.hidden.store(true, Relaxed);
+            self.window_hidden = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
@@ -518,6 +682,10 @@ impl eframe::App for Sapu {
             self.motion.confetti(&ctx, pos2(full.center().x, full.bottom() - 60.0));
         });
         self.confirm(&ctx);
+        menu::windows(&self.menu, &ctx);
+        if let Some(tab) = self.preview {
+            self.menu.lock().unwrap().preview(ui, tab);
+        }
         if let Some(mut tour) = self.tour.take() {
             tour.step(self);
             self.tour = Some(tour);

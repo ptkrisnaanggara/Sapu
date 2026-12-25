@@ -19,6 +19,10 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 | **Aplikasi** | **Perlindungan** |
 | ![Aplikasi](docs/img/0.1.1/aplikasi.jpg) | ![Perlindungan](docs/img/0.1.1/perlindungan.jpg) |
 
+![Panel menu bar dengan rincian memori](docs/img/0.1.1/menu.jpg)
+
+Panel ini muncul saat ikon Sapu di menu bar diklik. Klik salah satu ubinnya untuk melihat rinciannya.
+
 Gambar memakai data contoh.
 
 Objek 3D digambar langsung di GPU dan mengikuti kursor. Animasi berhenti saat Sapu didiamkan 10 detik, saat
@@ -49,7 +53,8 @@ Tempat Sampah, dan daftar izin aplikasi bisa dibaca.
 
 Sapu.app ditandatangani secara lokal, jadi izin itu mungkin perlu diberikan ulang setelah membangun ulang.
 
-Menutup jendela hanya menyembunyikannya; Sapu tetap ada di menu bar. Pilih **Keluar** di sana untuk berhenti.
+Menutup jendela hanya menyembunyikannya; Sapu tetap ada di menu bar. Klik ikonnya untuk membuka panel, lalu pilih
+**Keluar dari Sapu** di bagian pengaturannya (ikon roda gigi) untuk berhenti. Klik kanan juga menampilkan **Keluar**.
 
 ## Mencoba tanpa risiko
 
@@ -100,8 +105,9 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 | Login/Background Items, Maintenance | Ada; Login Items dibuka lewat System Settings |
 | Malware | Sebagian: pemeriksaan pola, bukan antivirus |
 | Cloud Cleanup | Sebagian: hanya menampilkan ukuran lokal |
-| Menu bar | Ada: CPU, RAM, disk, baterai/jaringan, dan notifikasi disk, RAM, serta baterai |
-| Email Cleanup, Browser Care, Screen Cleaning Mode | Belum |
+| Menu | Ada: panel kesehatan Mac dengan rincian perlindungan, disk, memori, baterai, CPU, jaringan (termasuk uji kecepatan), dan perangkat terhubung, ditambah rekomendasi harian. Tanpa pemantauan malware terus-menerus |
+| Screen Cleaning Mode | Ada, lewat ikon kuas di panel menu bar |
+| Email Cleanup, Browser Care | Belum |
 | Language Files, Universal Binaries | Sengaja tidak dibuat: mengubah isi aplikasi merusak tanda tangannya |
 
 ## Struktur
