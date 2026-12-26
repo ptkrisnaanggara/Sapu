@@ -473,6 +473,65 @@ impl Sapu {
 }
 
 impl Sapu {
+    /// Everything in the main window.
+    fn page(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        let view = self.view;
+        look::background(&ctx, ui.painter(), ui.max_rect(), &view.skin());
+        egui::Panel::left("nav").exact_size(228.0).resizable(false).show_separator_line(false)
+            .frame(Frame::new().fill(Color32::from_black_alpha(74)).inner_margin(12)).show(ui, |ui| self.sidebar(ui));
+
+        // These pages stay readable during a job; the others show its progress.
+        let job = self.job.clone().filter(|_| !matches!(view, View::Status | View::About));
+        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, self.about_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
+        self.motion.frame(&ctx, view, page, job.is_some());
+        let spin = job.is_some().then(|| Stage::get(&ctx).clock);
+        egui::Panel::top("alat").exact_size(52.0).resizable(false).show_separator_line(false)
+            .frame(Frame::new().fill(Color32::from_black_alpha(36)).inner_margin(Margin::symmetric(18, 0))).show(ui, |ui| self.toolbar(ui, job.is_some()));
+        self.tools.clear();
+        egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 18, right: 18, top: 0, bottom: 14 })).show(ui, |ui| {
+            let full = ui.max_rect();
+            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance | View::About) { 116.0 } else { 0.0 };
+            let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full.with_max_y(full.bottom() - dock)));
+            page.set_opacity(0.25 + 0.75 * Stage::get(&ctx).enter(0.0));
+            self.cta = None;
+            if let Some(p) = &job {
+                let object = self.object();
+                hero(&mut page, view, object, &p.stage(), &tf!("{} berkas diperiksa", "{} files checked", p.files()), spin);
+                self.offer(if p.cancelled() { t("Berhenti…", "Stopping…") } else { t("Batal", "Cancel") }, String::new(), Act::Cancel, !p.cancelled());
+            } else {
+                page.add_space(14.0);
+                self.notice_bar(&mut page);
+                egui::ScrollArea::vertical().id_salt((view as u8, if view == View::About { self.about_tab as u8 } else { 0 })).auto_shrink(false).show(&mut page, |ui| {
+                    // Room for card shadows, which the scroll area would cut off.
+                    Frame::new().inner_margin(Margin { left: 6, right: 12, top: 2, bottom: 16 }).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 10.0;
+                        match view {
+                            View::Care => self.care(ui),
+                            View::Cleanup => self.module(ui, self.cleanup),
+                            View::Protection => self.protection(ui),
+                            View::Performance => self.performance(ui),
+                            View::Apps => self.apps(ui),
+                            View::Clutter => self.module(ui, self.clutter),
+                            View::Lens => self.lens(ui),
+                            View::Cloud => self.cloud(ui),
+                            View::Status => self.status(ui),
+                            View::About => self.about(ui),
+                        }
+                    });
+                });
+            }
+            if let Some(c) = self.cta.take() {
+                let at = pos2(full.center().x, full.bottom() - 48.0);
+                if look::round_button(ui, at, view, c.label, &c.sub, c.enabled, spin).clicked() {
+                    self.act(c.act);
+                }
+            }
+            self.motion.confetti(&ctx, pos2(full.center().x, full.bottom() - 60.0));
+        });
+        self.confirm(&ctx);
+    }
+
     fn show_window(&mut self, ctx: &egui::Context) {
         self.window_hidden = false;
         tray::in_dock(true);
@@ -656,60 +715,11 @@ impl eframe::App for Sapu {
 
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        let view = self.view;
-        look::background(&ctx, ui.painter(), ui.max_rect(), &view.skin());
-        egui::Panel::left("nav").exact_size(228.0).resizable(false).show_separator_line(false)
-            .frame(Frame::new().fill(Color32::from_black_alpha(74)).inner_margin(12)).show(ui, |ui| self.sidebar(ui));
-
-        // These pages stay readable during a job; the others show its progress.
-        let job = self.job.clone().filter(|_| !matches!(view, View::Status | View::About));
-        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, self.about_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
-        self.motion.frame(&ctx, view, page, job.is_some());
-        let spin = job.is_some().then(|| Stage::get(&ctx).clock);
-        egui::Panel::top("alat").exact_size(52.0).resizable(false).show_separator_line(false)
-            .frame(Frame::new().fill(Color32::from_black_alpha(36)).inner_margin(Margin::symmetric(18, 0))).show(ui, |ui| self.toolbar(ui, job.is_some()));
-        self.tools.clear();
-        egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 18, right: 18, top: 0, bottom: 14 })).show(ui, |ui| {
-            let full = ui.max_rect();
-            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance | View::About) { 116.0 } else { 0.0 };
-            let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full.with_max_y(full.bottom() - dock)));
-            page.set_opacity(0.25 + 0.75 * Stage::get(&ctx).enter(0.0));
-            self.cta = None;
-            if let Some(p) = &job {
-                let object = self.object();
-                hero(&mut page, view, object, &p.stage(), &tf!("{} berkas diperiksa", "{} files checked", p.files()), spin);
-                self.offer(if p.cancelled() { t("Berhenti…", "Stopping…") } else { t("Batal", "Cancel") }, String::new(), Act::Cancel, !p.cancelled());
-            } else {
-                page.add_space(14.0);
-                self.notice_bar(&mut page);
-                egui::ScrollArea::vertical().id_salt((view as u8, if view == View::About { self.about_tab as u8 } else { 0 })).auto_shrink(false).show(&mut page, |ui| {
-                    // Room for card shadows, which the scroll area would cut off.
-                    Frame::new().inner_margin(Margin { left: 6, right: 12, top: 2, bottom: 16 }).show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 10.0;
-                        match view {
-                            View::Care => self.care(ui),
-                            View::Cleanup => self.module(ui, self.cleanup),
-                            View::Protection => self.protection(ui),
-                            View::Performance => self.performance(ui),
-                            View::Apps => self.apps(ui),
-                            View::Clutter => self.module(ui, self.clutter),
-                            View::Lens => self.lens(ui),
-                            View::Cloud => self.cloud(ui),
-                            View::Status => self.status(ui),
-                            View::About => self.about(ui),
-                        }
-                    });
-                });
-            }
-            if let Some(c) = self.cta.take() {
-                let at = pos2(full.center().x, full.bottom() - 48.0);
-                if look::round_button(ui, at, view, c.label, &c.sub, c.enabled, spin).clicked() {
-                    self.act(c.act);
-                }
-            }
-            self.motion.confetti(&ctx, pos2(full.center().x, full.bottom() - 60.0));
-        });
-        self.confirm(&ctx);
+        // A hidden window still gets a pass, at the start and to keep the panel alive. Drawing the page for
+        // nobody would only hold up the menu bar icon.
+        if !self.window_hidden {
+            self.page(ui);
+        }
         menu::windows(&self.menu, &ctx);
         if let Some(tab) = self.preview {
             self.menu.lock().unwrap().preview(ui, tab);

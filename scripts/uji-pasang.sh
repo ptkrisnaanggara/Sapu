@@ -12,6 +12,15 @@ import CoreGraphics
 let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
 print(all.filter { $0[kCGWindowOwnerName as String] as? String == "Sapu" && $0[kCGWindowLayer as String] as? Int == 0 }.count)
 S
+cat > "$alat/tinta.swift" <<'S'
+import AppKit
+// Dark pixels where menu bar icons of apps go: right of the menus, left of the clock.
+let b = NSBitmapImageRep(data: try! Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))!
+let k = Double(b.pixelsWide) / 1024
+var n = 0
+for x in Int(600 * k)..<Int(870 * k) { for y in 0..<Int(28 * k) where b.colorAt(x: x, y: y)!.brightnessComponent < 0.4 { n += 1 } }
+print(Int(Double(n) / k / k))
+S
 cat > "$alat/login.swift" <<'S'
 import AppKit
 // Opens Sapu with the very event macOS sends to a login item.
@@ -26,7 +35,7 @@ NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/Applications/Sapu.
 }
 RunLoop.main.run()
 S
-swiftc -o "$alat/jendela" "$alat/jendela.swift" & swiftc -o "$alat/login" "$alat/login.swift"; wait
+for f in jendela tinta login; do swiftc -o "$alat/$f" "$alat/$f.swift" & done; wait
 
 # Waits up to 30 s until `$2` prints `$3`.
 tunggu() {
@@ -41,8 +50,11 @@ tunggu() {
 }
 jalan() { if pgrep -f "^$sapu" >/dev/null; then echo ya; else echo tidak; fi; }
 login() { $sapu login; }
-tutup() { pkill -f "^$sapu"; tunggu "Sapu berhenti" jalan tidak; }
+tinta() { screencapture -x "$alat/bar.png"; "$alat/tinta" "$alat/bar.png"; }
+ikon() { if [ "$(tinta)" -gt $((kosong + 60)) ]; then echo ya; else echo tidak; fi; }
+tutup() { pkill -f "^$sapu"; tunggu "Sapu berhenti" jalan tidak; tunggu "ikon hilang" ikon tidak; }
 
+kosong=$(tinta)
 sudo installer -pkg dist/Sapu-macos.pkg -target /
 codesign --verify --strict /Applications/Sapu.app
 tunggu "pemasang membuka Sapu" jalan ya
@@ -52,8 +64,11 @@ sleep 3; screencapture -x "$foto/pasang-1-dibuka.png"
 tutup
 
 "$alat/login"
-tunggu "Sapu mulai saat login" jalan ya
-sleep 6; tunggu "tanpa jendela saat login" "$alat/jendela" 0
+mulai=$(date +%s)
+tunggu "ikon muncul di menu bar saat login" ikon ya
+echo "ikon muncul dalam $(($(date +%s) - mulai)) detik"
+sleep 5; tunggu "tanpa jendela saat login" "$alat/jendela" 0
+tunggu "Sapu tetap berjalan" jalan ya
 screencapture -x "$foto/pasang-2-login.png"
 open /Applications/Sapu.app
 tunggu "dibuka lagi: jendela tampil" "$alat/jendela" 1
