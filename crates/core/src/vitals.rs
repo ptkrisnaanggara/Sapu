@@ -150,6 +150,13 @@ pub fn memory(vm_stat: &str) -> Option<Memory> {
     })
 }
 
+/// Memory nothing uses at all, not even as a cache.
+pub fn free_memory(vm_stat: &str) -> Option<u64> {
+    let page: u64 = vm_stat.split("page size of ").nth(1)?.split(' ').next()?.parse().ok()?;
+    let free: u64 = vm_stat.lines().find_map(|l| l.strip_prefix("Pages free:"))?.trim().trim_end_matches('.').parse().ok()?;
+    Some(free * page)
+}
+
 pub fn power(pmset: &str, ioreg: &str) -> Option<Power> {
     let battery = crate::monitor::parse_battery(pmset)?;
     // "2:12 remaining"; macOS prints "(no estimate)" or "0:00" while it does not know.

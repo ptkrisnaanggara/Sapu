@@ -1,9 +1,10 @@
 use crate::lang::t;
 use crate::fsutil::{children, ext, name};
-use crate::Env;
+use crate::{Env, Progress, human, tf};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 /// A launchd job that starts by itself.
 #[derive(Clone, Debug, Serialize)]
@@ -136,11 +137,89 @@ pub const TASKS: &[Task] = &[
         command: "if [ -x /usr/sbin/periodic ]; then /usr/sbin/periodic daily weekly monthly; else echo 'Tidak tersedia di versi macOS ini / Not available on this macOS version'; fi" },
 ];
 
-pub fn run_task(env: &Env, t: &Task) -> Result<String, String> {
+/// How far freeing memory has come. `purge` itself reports nothing, so this is what can be seen from outside.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Freeing {
+    /// The system password dialog is waiting.
+    Password,
+    Running { seconds: u64, freed: u64 },
+}
+
+impl Freeing {
+    pub fn title(&self) -> &'static str {
+        match self {
+            Freeing::Password => t("Menunggu kata sandi…", "Waiting for the password…"),
+            Freeing::Running { .. } => t("Mengosongkan cache disk…", "Emptying the disk cache…"),
+        }
+    }
+    pub fn detail(&self) -> String {
+        match self {
+            Freeing::Password => t("Masukkan di dialog macOS. Sapu tidak melihatnya.", "Enter it in the macOS dialog. Sapu does not see it.").into(),
+            Freeing::Running { seconds, freed } => tf!("{seconds} dtk, {} lebih lega", "{seconds}s, {} more free", human(*freed)),
+        }
+    }
+}
+
+/// Runs `purge` and tells `on` about it several times a second. Returns how much more memory is free.
+pub fn free_ram(env: &Env, on: impl Fn(Freeing)) -> Result<u64, String> {
+    if !env.is_real() {
+        // Test or demo root: nothing is run.
+        on(Freeing::Password);
+        std::thread::sleep(Duration::from_millis(1500));
+        for i in 0..20 {
+            on(Freeing::Running { seconds: i / 4, freed: i * 95_000_000 });
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        return Ok(1_900_000_000);
+    }
+    require_mac(env)?;
+    let task = TASKS.iter().find(|t| t.id == "ram").unwrap();
+    let free = || run("/usr/bin/vm_stat", &[]).ok().and_then(|s| crate::vitals::free_memory(&s));
+    std::thread::scope(|s| {
+        let work = s.spawn(|| run_admin(task));
+        let mut before = free();
+        let mut started: Option<Instant> = None;
+        on(Freeing::Password);
+        while !work.is_finished() {
+            // It only starts once the password was right.
+            if started.is_none() && run("/usr/bin/pgrep", &["-x", "purge"]).is_ok() {
+                started = Some(Instant::now());
+            }
+            let now = free();
+            match started {
+                None => before = now.or(before),
+                Some(at) => on(Freeing::Running { seconds: at.elapsed().as_secs(), freed: gain(before, now) }),
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        work.join().unwrap_or_else(|_| Err(t("terjadi kesalahan internal", "an internal error occurred").into()))
+            .map(|_| gain(before, free()))
+            .map_err(|e| if e.contains("-128") { t("dibatalkan di dialog kata sandi", "cancelled in the password dialog").into() } else { e })
+    })
+}
+
+fn gain(before: Option<u64>, now: Option<u64>) -> u64 {
+    before.zip(now).map_or(0, |(a, b)| b.saturating_sub(a))
+}
+
+/// What to say once memory was freed.
+pub fn freed_text(bytes: u64) -> String {
+    // Other programs take memory meanwhile, so there may be nothing to show for it.
+    if bytes < 50_000_000 { t("Cache disk sudah dikosongkan.", "The disk cache has been emptied.").into() } else { tf!("RAM kosong bertambah {}.", "{} more RAM is free.", human(bytes)) }
+}
+
+/// Shows the system password dialog; Sapu never sees the password.
+fn run_admin(t: &Task) -> Result<String, String> {
+    run("/usr/bin/osascript", &["-e", &format!("do shell script \"{}\" with administrator privileges", t.command)])
+}
+
+pub fn run_task(env: &Env, t: &Task, p: &Progress) -> Result<String, String> {
+    if t.id == "ram" {
+        return free_ram(env, |f| p.set_stage(&format!("{} {}", f.title(), if f == Freeing::Password { String::new() } else { f.detail() }))).map(freed_text);
+    }
     require_mac(env)?;
     if t.admin {
-        // Shows the system password dialog; Sapu never sees the password.
-        run("/usr/bin/osascript", &["-e", &format!("do shell script \"{}\" with administrator privileges", t.command)])
+        run_admin(t)
     } else {
         run("/bin/sh", &["-c", t.command])
     }

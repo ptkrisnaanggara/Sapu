@@ -13,7 +13,7 @@ use sapu_core::homebrew::Package;
 use sapu_core::lang::t;
 use sapu_core::lens::Node;
 use sapu_core::monitor::Snapshot;
-use sapu_core::performance::{Agent, TASKS};
+use sapu_core::performance::{Agent, Freeing, TASKS};
 use sapu_core::protection::Permission;
 use sapu_core::*;
 use std::collections::{BTreeMap, HashMap};
@@ -550,7 +550,7 @@ impl Sapu {
             self.cta = None;
             if let Some(p) = &job {
                 let object = self.object();
-                hero(&mut page, view, object, &p.stage(), &tf!("{} berkas diperiksa", "{} files checked", p.files()), spin);
+                hero(&mut page, view, object, &p.stage(), &if p.files() == 0 { t("Harap tunggu", "Please wait").into() } else { tf!("{} berkas diperiksa", "{} files checked", p.files()) }, spin);
                 self.offer(if p.cancelled() { t("Berhenti…", "Stopping…") } else { t("Batal", "Cancel") }, String::new(), Act::Cancel, !p.cancelled());
             } else {
                 page.add_space(14.0);
@@ -622,7 +622,7 @@ impl Sapu {
     /// Carries out what was clicked in the panel.
     fn menu_acts(&mut self, ctx: &egui::Context) {
         use menu::Go;
-        let acts = std::mem::take(&mut self.menu.lock().unwrap().acts);
+        let (acts, place) = { let mut m = self.menu.lock().unwrap(); (std::mem::take(&mut m.acts), m.place) };
         for go in acts {
             // Whatever needs the main window or a system dialog takes the panel's place.
             if !matches!(go, Go::Speed | Go::Eject(_) | Go::QuitApp(_) | Go::English(_) | Go::Muted(_) | Go::Percent(_) | Go::Login(_)) {
@@ -657,18 +657,42 @@ impl Sapu {
                 }
                 Go::FreeRam => {
                     let (menu, env, ctx) = (self.menu.clone(), self.env.clone(), ctx.clone());
-                    if std::mem::replace(&mut menu.lock().unwrap().freeing, true) {
-                        continue;
+                    {
+                        let mut m = menu.lock().unwrap();
+                        if m.freeing.is_some() {
+                            continue;
+                        }
+                        (m.freeing, m.freed) = (Some(Freeing::Password), None);
                     }
                     std::thread::spawn(move || {
-                        let r = TASKS.iter().find(|t| t.id == "ram").map(|t| performance::run_task(&env, t));
-                        menu.lock().unwrap().freeing = false;
-                        // The password dialog closed the panel, so the outcome comes as a notification.
-                        monitor::notify(&match r {
-                            Some(Err(e)) => tf!("RAM tidak dibebaskan: {e}", "RAM was not freed: {e}"),
-                            _ => t("RAM sudah dibebaskan.", "RAM has been freed.").into(),
+                        let repaint = || [egui::ViewportId::ROOT, menu::main_id(), menu::side_id()].map(|id| ctx.request_repaint_of(id));
+                        let r = performance::free_ram(&env, |now| {
+                            let mut m = menu.lock().unwrap();
+                            let begins = m.freeing == Some(Freeing::Password) && now != Freeing::Password;
+                            m.freeing = Some(now);
+                            // The password dialog took the panel's place; now it comes back to show how it goes.
+                            let back = begins && m.place.is_none();
+                            if let Some(place) = place.filter(|_| back) {
+                                m.open(place);
+                                m.tab = Some(menu::Tab::Memory);
+                            }
+                            drop(m);
+                            if back {
+                                menu::collect(&menu, &ctx);
+                            }
+                            repaint();
                         });
-                        ctx.request_repaint_of(menu::main_id());
+                        let mut m = menu.lock().unwrap();
+                        let seen = m.place.is_some();
+                        (m.freeing, m.freed) = (None, Some(r.clone()));
+                        drop(m);
+                        repaint();
+                        if !seen {
+                            monitor::notify(&match r {
+                                Err(e) => tf!("RAM tidak dibebaskan: {e}", "RAM was not freed: {e}"),
+                                Ok(n) => performance::freed_text(n),
+                            });
+                        }
                     });
                 }
                 Go::Speed => {

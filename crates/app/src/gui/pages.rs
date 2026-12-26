@@ -511,7 +511,7 @@ impl Sapu {
                 self.start(move |env, p, tx| {
                     let title = task.title();
                     p.set_stage(title);
-                    let r = performance::run_task(env, task).map(|o| if o.is_empty() { tf!("{title}: selesai.", "{title}: done.") } else { format!("{title}: {o}") });
+                    let r = performance::run_task(env, task, p).map(|o| if o.is_empty() { tf!("{title}: selesai.", "{title}: done.") } else { format!("{title}: {o}") });
                     let _ = tx.send(Msg::Notice(r));
                 });
             }

@@ -10,6 +10,7 @@ Ini versi awal. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya c
 - **Proyek lama:** temukan `node_modules`, `target`, `build`, dan sejenisnya di proyek yang sudah sebulan lebih tidak diubah.
 - **Pemindaian terjadwal:** harian, mingguan, atau bulanan. Sapu hanya memberi tahu, tidak menghapus. Nyalakan di Pengaturan.
 - **Versi baru:** Sapu memberi tahu bila ada versi yang lebih baru. Ini bertanya ke GitHub sekali sehari dan bisa dimatikan di Pengaturan.
+- **Bebaskan RAM:** panel menu bar menampilkan tahap, lama proses, dan RAM kosong yang bertambah.
 - Pembaruan lewat Homebrew, serta jejak privasi Edge, Brave, dan Arc.
 
 **Diperbaiki**
@@ -30,6 +31,7 @@ This is an early version. Review the files before removing anything, and keep a 
 - **Old projects:** find `node_modules`, `target`, `build`, and the like in projects unchanged for over a month.
 - **Scheduled scan:** daily, weekly, or monthly. Sapu only tells you, it removes nothing. Turn it on in Settings.
 - **New versions:** Sapu tells you when there is a newer one. This asks GitHub once a day, and you can turn it off in Settings.
+- **Free up RAM:** the menu bar panel shows the stage, the time taken, and how much more RAM is free.
 - Updates through Homebrew, and privacy traces of Edge, Brave, and Arc.
 
 **Fixed**

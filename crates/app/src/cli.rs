@@ -326,7 +326,7 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
         }
         Command::Maintain { task: Some(id) } => {
             let x = performance::TASKS.iter().find(|x| x.id == id).ok_or(t("tugas tidak dikenal", "unknown task"))?;
-            println!("{}\n{}", x.title(), performance::run_task(&env, x)?);
+            println!("{}\n{}", x.title(), performance::run_task(&env, x, &p)?);
         }
     }
     Ok(())

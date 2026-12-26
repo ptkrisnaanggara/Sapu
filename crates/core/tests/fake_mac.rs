@@ -454,6 +454,7 @@ fn app_icons_are_read_and_broken_ones_ignored() {
 fn reads_what_the_menu_shows() {
     let v = vitals::memory("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                    5000.\nPages active:                 100.\nPages wired down:              20.\nPages occupied by compressor:  3.\n").unwrap();
     assert_eq!((v.active, v.wired, v.compressed), (1_638_400, 327_680, 49_152));
+    assert_eq!(vitals::free_memory("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                    5000.\n"), Some(81_920_000));
 
     let ioreg = r#"<?xml version="1.0"?><plist version="1.0"><array><dict><key>CycleCount</key><integer>61</integer><key>MaxCapacity</key><integer>100</integer><key>AppleRawMaxCapacity</key><integer>4650</integer><key>DesignCapacity</key><integer>5000</integer><key>Temperature</key><integer>2940</integer></dict></array></plist>"#;
     let p = vitals::power("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t79%; discharging; 2:12 remaining present: true", ioreg).unwrap();

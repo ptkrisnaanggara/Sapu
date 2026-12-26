@@ -66,7 +66,9 @@ pub struct Menu {
     pub login: login::State,
     pub testing: bool,
     pub speed: Option<Result<Speed, String>>,
-    pub freeing: bool,
+    pub freeing: Option<Freeing>,
+    /// How the last time went, until the panel closes.
+    pub freed: Option<Result<u64, String>>,
     pub note: Option<Result<String, String>>,
     pub acts: Vec<Go>,
     icons: HashMap<PathBuf, Option<egui::TextureHandle>>,
@@ -92,7 +94,7 @@ impl Menu {
     pub fn new(env: Env, access: Access, muted: bool) -> Menu {
         let percent = env.lib(PERCENT_FILE).exists();
         Menu {
-            login: login::state(&env), env, place: None, tab: None, stat: None, vitals: None, cpu: vec![], down: vec![], up: vec![], access, muted, percent, testing: false, speed: None, freeing: false,
+            login: login::state(&env), env, place: None, tab: None, stat: None, vitals: None, cpu: vec![], down: vec![], up: vec![], access, muted, percent, testing: false, speed: None, freeing: None, freed: None,
             note: None, acts: vec![], icons: HashMap::new(), heights: [690.0, 560.0], focus: [false; 2], seen: false, closed: None, cleaning: None,
         }
     }
@@ -123,6 +125,7 @@ impl Menu {
 
     pub fn close(&mut self) {
         (self.place, self.tab, self.closed) = (None, None, Some(Instant::now()));
+        self.freed = None;
     }
 
     /// Takes an ejected drive off the list before the next reading does.
@@ -497,8 +500,12 @@ impl Menu {
         self.tile(ui, b, Tab::Memory, t("Memori", "Memory"));
         let pressure = vit.pressure.unwrap_or((percent(stat.mem_used, stat.mem_total) * 100.0) as u8);
         Self::facts(ui, b, Glyph::Memory, t("Memori", "Memory"), "", DIM, &tf!("Tekanan: {pressure}%", "Pressure: {pressure}%"), if pressure > 80 { WARN } else { DIM });
-        if self.freeing {
-            right(ui, b.right() - 12.0, b.top() + 58.0, t("Membebaskan…", "Freeing…"), 12.0, false, DIM);
+        if let Some(now) = self.freeing {
+            let text = match now {
+                Freeing::Password => t("Kata sandi…", "Password…").to_owned(),
+                Freeing::Running { seconds, .. } => tf!("Berjalan {seconds} dtk", "Running {seconds}s"),
+            };
+            right(ui, b.right() - 12.0, b.top() + 58.0, &text, 12.0, false, DIM);
         } else if link(ui, b.right() - 12.0, b.top() + 58.0, t("Bebaskan", "Free Up")) {
             self.acts.push(Go::FreeRam);
         }
@@ -770,13 +777,39 @@ impl Menu {
             from = to;
         }
         Self::legend(ui, x, y, &parts.iter().map(|(n, b, c)| (n.to_string(), human(*b), *c)).collect::<Vec<_>>());
-        let y = y + 220.0;
+        let y = self.freeing_card(ui, x, y + 220.0);
         let [a, b] = halves(x, y, 104.0);
         let pressure = v.pressure.unwrap_or((percent(s.mem_used, s.mem_total) * 100.0) as u8);
         note(ui, a, None, t("Tekanan", "Pressure"), &format!("{pressure}%"), if pressure > 80 { WARN } else { Color32::WHITE },
             if pressure > 80 { t("Memori hampir penuh. Tutup aplikasi yang tidak dipakai.", "Memory is almost full. Quit apps you do not use.") } else { t("Mac Anda siap menjalankan lebih banyak tugas.", "Your Mac is ready to take on more tasks.") });
         note(ui, b, None, "Swap", &human(s.swap_used), Color32::WHITE, t("Ruang disk yang dipakai saat memori penuh.", "Disk space used when memory is full."));
         self.consumers(ui, x, a.bottom() + 24.0, &s.by_memory, |c| human(c.mem))
+    }
+
+    /// How freeing memory goes, or went. Returns where the next card starts.
+    fn freeing_card(&self, ui: &Ui, x: f32, y: f32) -> f32 {
+        let (title, detail, color) = match (&self.freeing, &self.freed) {
+            (Some(now), _) => (now.title(), now.detail(), Color32::WHITE),
+            (None, Some(Ok(n))) => (t("Selesai", "Done"), performance::freed_text(*n), GOOD),
+            (None, Some(Err(e))) => (t("RAM tidak dibebaskan", "RAM was not freed"), e.clone(), BAD),
+            (None, None) => return y,
+        };
+        let r = Rect::from_min_size(pos2(x + EDGE, y), vec2(WIDTH - 2.0 * EDGE, 74.0));
+        slab(ui, r, 24);
+        left(ui, r.left() + 14.0, r.top() + 19.0, title, 13.5, true, color, r.width() - 28.0);
+        left(ui, r.left() + 14.0, r.top() + 38.0, &detail, 12.0, false, DIM, r.width() - 28.0);
+        let track = Rect::from_min_size(pos2(r.left() + 14.0, r.bottom() - 18.0), vec2(r.width() - 28.0, 6.0));
+        ui.painter().rect_filled(track, 3.0, glass(26));
+        if self.freeing.is_some() {
+            // How long it takes is not known, so the bar moves without claiming a share.
+            let at = (ui.input(|i| i.time) as f32 * 0.7).fract() * 1.35 - 0.35;
+            let part = Rect::from_x_y_ranges(track.left() + track.width() * at..=track.left() + track.width() * (at + 0.35), track.y_range());
+            ui.painter().rect_filled(part.intersect(track), 3.0, HUES[0]);
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
+        } else {
+            ui.painter().rect_filled(track, 3.0, color);
+        }
+        r.bottom() + EDGE
     }
 
     fn battery_details(&mut self, ui: &mut Ui, x: f32, y: f32, v: &Vitals) -> f32 {
