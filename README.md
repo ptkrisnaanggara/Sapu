@@ -7,19 +7,21 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 
 **[Situs Sapu](https://ptkrisnaanggara.github.io/Sapu/)** · Antarmuka bahasa Indonesia dan Inggris
 
-![Halaman Perawatan Cerdas dengan objek sapu 3D](docs/img/0.1.1/mulai.jpg)
+![Halaman Perawatan Cerdas dengan objek sapu 3D](docs/img/0.2.0/mulai.jpg)
 
 | Hasil pemeriksaan | Peta Disk |
 |---|---|
-| ![Hasil pemeriksaan](docs/img/0.1.1/perawatan.jpg) | ![Peta Disk dengan gelembung 3D](docs/img/0.1.1/peta.jpg) |
+| ![Hasil pemeriksaan](docs/img/0.2.0/perawatan.jpg) | ![Peta Disk dengan gelembung 3D](docs/img/0.2.0/peta.jpg) |
 | **Pembersihan** | **Kondisi Mac** |
-| ![Pembersihan](docs/img/0.1.1/pembersihan.jpg) | ![Kondisi Mac](docs/img/0.1.1/kondisi-mac.jpg) |
+| ![Pembersihan](docs/img/0.2.0/pembersihan.jpg) | ![Kondisi Mac](docs/img/0.2.0/kondisi-mac.jpg) |
 | **Performa** | **Duplikat** |
-| ![Performa](docs/img/0.1.1/performa.jpg) | ![Duplikat](docs/img/0.1.1/duplikat.jpg) |
+| ![Performa](docs/img/0.2.0/performa.jpg) | ![Duplikat](docs/img/0.2.0/duplikat.jpg) |
 | **Aplikasi** | **Perlindungan** |
-| ![Aplikasi](docs/img/0.1.1/aplikasi.jpg) | ![Perlindungan](docs/img/0.1.1/perlindungan.jpg) |
+| ![Aplikasi](docs/img/0.2.0/aplikasi.jpg) | ![Perlindungan](docs/img/0.2.0/perlindungan.jpg) |
+| **Riwayat dan pengembalian** | **Proyek lama** |
+| ![Riwayat](docs/img/0.2.0/riwayat.jpg) | ![Proyek lama](docs/img/0.2.0/proyek.jpg) |
 
-![Panel menu bar dengan rincian memori](docs/img/0.1.1/menu.jpg)
+![Panel menu bar dengan rincian memori](docs/img/0.2.0/menu.jpg)
 
 Panel ini muncul saat ikon Sapu di menu bar diklik. Klik salah satu ubinnya untuk melihat rinciannya.
 
