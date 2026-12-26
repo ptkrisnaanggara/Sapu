@@ -161,6 +161,7 @@ impl Freeing {
 }
 
 /// Runs `purge` and tells `on` about it several times a second. Returns how much more memory is free.
+/// It can be over within a fraction of a second, and then [`Freeing::Running`] may never be reported.
 pub fn free_ram(env: &Env, on: impl Fn(Freeing)) -> Result<u64, String> {
     if !env.is_real() {
         // Test or demo root: nothing is run.
@@ -177,20 +178,26 @@ pub fn free_ram(env: &Env, on: impl Fn(Freeing)) -> Result<u64, String> {
     let free = || run("/usr/bin/vm_stat", &[]).ok().and_then(|s| crate::vitals::free_memory(&s));
     std::thread::scope(|s| {
         let work = s.spawn(|| run_admin(task));
-        let mut before = free();
+        let (mut before, mut last) = (free(), None);
         let mut started: Option<Instant> = None;
         on(Freeing::Password);
         while !work.is_finished() {
             // It only starts once the password was right.
+            if started.is_none() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
             if started.is_none() && run("/usr/bin/pgrep", &["-x", "purge"]).is_ok() {
                 started = Some(Instant::now());
             }
             let now = free();
             match started {
-                None => before = now.or(before),
-                Some(at) => on(Freeing::Running { seconds: at.elapsed().as_secs(), freed: gain(before, now) }),
+                // One reading behind, since the newest may already show the effect.
+                None => (before, last) = (last.or(before), now),
+                Some(at) => {
+                    on(Freeing::Running { seconds: at.elapsed().as_secs(), freed: gain(before, now) });
+                    std::thread::sleep(Duration::from_millis(300));
+                }
             }
-            std::thread::sleep(Duration::from_millis(300));
         }
         work.join().unwrap_or_else(|_| Err(t("terjadi kesalahan internal", "an internal error occurred").into()))
             .map(|_| gain(before, free()))

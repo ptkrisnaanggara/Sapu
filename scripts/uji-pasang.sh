@@ -55,11 +55,11 @@ ikon() { if [ "$(tinta)" -gt $((kosong + 60)) ]; then echo ya; else echo tidak; 
 tutup() { pkill -f "^$sapu"; tunggu "Sapu berhenti" jalan tidak; tunggu "ikon hilang" ikon tidak; }
 
 # The progress of freeing memory rests on these two: a running purge of root can be seen, and free pages can be read.
-sudo /usr/sbin/purge & purge=$!
-terlihat=tidak
-while kill -0 $purge 2>/dev/null; do if pgrep -x purge >/dev/null; then terlihat=ya; fi; sleep 0.1; done
-wait $purge
-[ $terlihat = ya ] || { echo "::error::purge yang berjalan tidak terlihat"; exit 1; }
+(while [ ! -e "$alat/usai" ]; do if pgrep -x purge >/dev/null; then : > "$alat/terlihat"; fi; done) & amati=$!
+# It is often over too soon to be seen, which Sapu allows for.
+for _ in $(seq 15); do [ -e "$alat/terlihat" ] || sudo /usr/sbin/purge; done
+: > "$alat/usai"; wait $amati
+[ -e "$alat/terlihat" ] || { echo "::error::purge yang berjalan tidak terlihat"; exit 1; }
 vm_stat | grep -E '^Pages free: +[0-9]+\.$' || { echo "::error::vm_stat tidak terbaca"; exit 1; }
 echo "ok: kemajuan pembebasan RAM dapat dibaca"
 

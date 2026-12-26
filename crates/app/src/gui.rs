@@ -666,26 +666,33 @@ impl Sapu {
                     }
                     std::thread::spawn(move || {
                         let repaint = || [egui::ViewportId::ROOT, menu::main_id(), menu::side_id()].map(|id| ctx.request_repaint_of(id));
+                        // The password dialog took the panel's place; it comes back to show how it goes.
+                        let back = |m: &mut menu::Menu| {
+                            let Some(place) = place.filter(|_| m.place.is_none()) else { return false };
+                            m.open(place);
+                            m.tab = Some(menu::Tab::Memory);
+                            true
+                        };
                         let r = performance::free_ram(&env, |now| {
                             let mut m = menu.lock().unwrap();
                             let begins = m.freeing == Some(Freeing::Password) && now != Freeing::Password;
                             m.freeing = Some(now);
-                            // The password dialog took the panel's place; now it comes back to show how it goes.
-                            let back = begins && m.place.is_none();
-                            if let Some(place) = place.filter(|_| back) {
-                                m.open(place);
-                                m.tab = Some(menu::Tab::Memory);
-                            }
+                            let opened = begins && back(&mut m);
                             drop(m);
-                            if back {
+                            if opened {
                                 menu::collect(&menu, &ctx);
                             }
                             repaint();
                         });
                         let mut m = menu.lock().unwrap();
+                        // It was over before it could be seen running.
+                        let opened = r.is_ok() && m.freeing == Some(Freeing::Password) && back(&mut m);
                         let seen = m.place.is_some();
                         (m.freeing, m.freed) = (None, Some(r.clone()));
                         drop(m);
+                        if opened {
+                            menu::collect(&menu, &ctx);
+                        }
                         repaint();
                         if !seen {
                             monitor::notify(&match r {
