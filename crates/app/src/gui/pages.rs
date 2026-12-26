@@ -2,19 +2,21 @@
 
 use super::*;
 
-/// Checkbox lists shared by every module that finds files.
-fn group_list(ui: &mut Ui, env: &Env, groups: &mut [Group]) {
+/// Checkbox lists shared by every module that finds files. Returns what the user wants left alone for good.
+fn group_list(ui: &mut Ui, env: &Env, groups: &mut [Group]) -> Option<PathBuf> {
+    let mut except = None;
     let stage = Stage::get(ui.ctx());
     let biggest = groups.iter().map(Group::total).max().unwrap_or(0).max(1);
     for (gi, g) in groups.iter_mut().enumerate() {
         ui.scope(|ui| {
             ui.multiply_opacity(stage.enter(0.08 + 0.05 * gi.min(8) as f32));
-            card(ui, |ui| group(ui, env, g, gi, biggest));
+            card(ui, |ui| group(ui, env, g, gi, biggest, &mut except));
         });
     }
+    except
 }
 
-fn group(ui: &mut Ui, env: &Env, g: &mut Group, gi: usize, biggest: u64) {
+fn group(ui: &mut Ui, env: &Env, g: &mut Group, gi: usize, biggest: u64, except: &mut Option<PathBuf>) {
     let id = ui.make_persistent_id(("group", gi, &g.title));
     let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(gi == 0 || g.keep_one);
     let (n, on) = (g.items.len(), g.items.iter().filter(|i| i.selected).count());
@@ -83,6 +85,10 @@ fn group(ui: &mut Ui, env: &Env, g: &mut Group, gi: usize, biggest: u64) {
                 if look::reveal_button(ui) {
                     reveal(&path);
                 }
+                // What is in the Trash already is there to be deleted.
+                if !read_only && g.removal != Removal::Permanent && look::except_button(ui) {
+                    *except = Some(path.clone());
+                }
                 ui.label(human(size));
             });
         });
@@ -92,7 +98,7 @@ fn group(ui: &mut Ui, env: &Env, g: &mut Group, gi: usize, biggest: u64) {
     }
 }
 
-fn count(n: usize) -> String {
+pub(super) fn count(n: usize) -> String {
     if n == 1 { "1 item".to_owned() } else { tf!("{n} item", "{n} items") }
 }
 
@@ -123,6 +129,9 @@ impl Sapu {
             if look::nav_item(ui, v, self.view == v) && self.view != v {
                 self.view = v;
                 self.cue(Cue::Tick);
+                if v == View::Settings {
+                    self.menu.lock().unwrap().login = login::state(&self.env);
+                }
             }
         }
         let (mut english, mut toggle, mut open) = (lang::english(), false, false);
@@ -181,7 +190,8 @@ impl Sapu {
                     View::Cleanup => tabs(ui, &mut self.cleanup, &named(&[Module::Junk, Module::Ai, Module::Mail, Module::System, Module::Trash])),
                     View::Protection => tabs(ui, &mut self.protection, &[(ProtectionTab::Threats, about(Module::Threats).0), (ProtectionTab::Privacy, about(Module::Privacy).0), (ProtectionTab::Permissions, t("Izin aplikasi", "App permissions"))]),
                     View::Apps => tabs(ui, &mut self.apps_tab, &[(AppsTab::Uninstall, t("Hapus aplikasi", "Uninstall")), (AppsTab::Updates, t("Pembaruan", "Updates")), (AppsTab::Leftovers, about(Module::Leftovers).0)]),
-                    View::Clutter => tabs(ui, &mut self.clutter, &named(&[Module::Large, Module::Duplicates, Module::Similar, Module::Downloads])),
+                    View::Clutter => tabs(ui, &mut self.clutter, &named(&[Module::Large, Module::Duplicates, Module::Similar, Module::Downloads, Module::Projects])),
+                    View::Settings => tabs(ui, &mut self.settings_tab, &[(settings::Tab::General, t("Umum", "General")), (settings::Tab::Exceptions, t("Pengecualian", "Exceptions")), (settings::Tab::History, t("Riwayat", "History"))]),
                     View::About => tabs(ui, &mut self.about_tab, &[(AboutTab::Sapu, t("Tentang", "About")), (AboutTab::Terms, t("Ketentuan", "Terms")), (AboutTab::Privacy, t("Privasi", "Privacy")), (AboutTab::Licenses, t("Lisensi", "Licenses"))]),
                     v => { ui.label(RichText::new(v.name()).size(16.0).bold()); }
                 }
@@ -193,7 +203,7 @@ impl Sapu {
     }
 
     pub(super) fn notice_bar(&mut self, ui: &mut Ui) {
-        let mut dismiss = false;
+        let (mut dismiss, mut history) = (false, false);
         if let Some(n) = &self.notice {
             let (text, color) = match n { Ok(text) => (text, GOOD), Err(text) => (text, BAD) };
             Frame::new().inner_margin(Margin { left: 6, right: 12, top: 0, bottom: 10 }).show(ui, |ui| card(ui, |ui| {
@@ -209,7 +219,10 @@ impl Sapu {
                         p.circle_filled(c + vec2(0.0, 4.8), 1.3, ink.color);
                     }
                     ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
-                }, |ui| dismiss = ui.button(t("Tutup", "Close")).clicked());
+                }, |ui| {
+                    dismiss = ui.button(t("Tutup", "Close")).clicked();
+                    history = self.undo && ui.button(t("Kembalikan…", "Put back…")).clicked();
+                });
                 if !self.failures.is_empty() {
                     ui.collapsing(tf!("{} item dilewati", "{} items skipped", self.failures.len()), |ui| {
                         egui::ScrollArea::vertical().max_height(120.0).show(ui, |ui| {
@@ -220,6 +233,9 @@ impl Sapu {
                     });
                 }
             }));
+        }
+        if history {
+            self.act(Act::History);
         }
         if dismiss {
             self.notice = None;
@@ -256,6 +272,9 @@ impl Sapu {
 
     pub(super) fn care(&mut self, ui: &mut Ui) {
         self.access_card(ui, false);
+        if let Some(v) = self.newest.clone() {
+            self.new_version(ui, &v);
+        }
         if !CARE.iter().any(|c| self.found.contains_key(&c.0)) {
             hero(ui, View::Care, Object::Broom, View::Care.name(), t("Lima pemeriksaan sekaligus: sampah sistem, sampah AI, item mencurigakan, sisa aplikasi, dan duplikat.", "Five checks at once: system junk, AI junk, suspicious items, app leftovers and duplicates."), None);
             self.offer(t("Pindai", "Scan"), String::new(), Act::Care, true);
@@ -372,8 +391,8 @@ impl Sapu {
         self.tools.push((t("Pindai ulang", "Scan again"), Act::Scan(vec![m])));
         let label = if [Module::Trash, Module::System].contains(&m) { t("Hapus", "Delete") } else { t("Buang", "Remove") };
         self.offer(label, human(bytes), Act::Confirm(Target::Modules(vec![m])), n > 0);
-        if let Some(g) = self.found.get_mut(&m) {
-            group_list(ui, &self.env, g);
+        if let Some(path) = self.found.get_mut(&m).and_then(|g| group_list(ui, &self.env, g)) {
+            self.except(&path, true);
         }
     }
 
@@ -531,8 +550,11 @@ impl Sapu {
                 });
                 let mut side = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_center_size(pos2(rect.left() + 60.0, rect.center().y), Vec2::splat(72.0))));
                 self.app_icon(&mut side, &app, 72.0, &mut 1);
-                group_list(ui, &self.env, &mut groups);
+                let except = group_list(ui, &self.env, &mut groups);
                 self.plan = Some((app, groups));
+                if let Some(path) = except {
+                    self.except(&path, true);
+                }
                 self.tools.push((t("Kembali", "Back"), Act::LeavePlan));
                 self.offer(t("Hapus", "Uninstall"), human(bytes), Act::Confirm(Target::Plan), bytes > 0);
             }
@@ -586,11 +608,11 @@ impl Sapu {
             hero(ui, View::Apps, Object::Tiles, t("Pembaruan aplikasi", "App updates"), t("Bertanya ke server tiap pembuat aplikasi yang memakai Sparkle. Tanda tangan diperiksa sebelum dipasang, dan versi lama masuk Tempat Sampah.", "Asks the servers of developers who use Sparkle. Signatures are checked before installing, and the old version goes to the Trash."), None);
             return;
         };
-        let (mut install, mut budget) = (None, 1);
-        if list.is_empty() {
+        let (mut install, mut upgrade, mut budget) = (None, None, 1);
+        if list.is_empty() && self.brew.is_empty() {
             hero(ui, View::Apps, Object::Tiles, t("Tidak ada pembaruan", "No updates"), t("Semua aplikasi yang bisa diperiksa sudah memakai versi terbaru.", "Every app that could be checked is already up to date."), None);
         } else {
-            summary(ui, View::Apps, Object::Tiles, &tf!("{} pembaruan", "{} updates", list.len()), t("Versi lama selalu dipindahkan ke Tempat Sampah.", "The old version always goes to the Trash."), |_| {});
+            summary(ui, View::Apps, Object::Tiles, &tf!("{} pembaruan", "{} updates", list.len() + self.brew.len()), t("Versi lama selalu dipindahkan ke Tempat Sampah.", "The old version always goes to the Trash."), |_| {});
         }
         for x in &list {
             card(ui, |ui| look::row_of(ui, 44.0, |ui| {
@@ -608,6 +630,26 @@ impl Sapu {
             }));
         }
         self.updates = Some(list);
+        if !self.brew.is_empty() {
+            ui.add_space(4.0);
+            ui.label(RichText::new("Homebrew").size(17.0).bold());
+            ui.label(muted(t("Dipasang oleh Homebrew sendiri. Tutup aplikasinya dahulu sebelum memperbarui.", "Installed by Homebrew itself. Quit an app before updating it.")));
+        }
+        for x in &self.brew {
+            card(ui, |ui| look::row_of(ui, 44.0, |ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::hover());
+                look::letter(ui.painter(), &x.name, r.center(), 38.0);
+                ui.add_space(4.0);
+                look::two_lines(ui, |ui| { ui.label(RichText::new(&x.name).size(15.0).bold()); }, muted(format!("{} → {}  ·  {}", x.current, x.latest, if x.cask { t("aplikasi", "app") } else { t("alat baris perintah", "command-line tool") })));
+            }, |ui| if primary(ui, idle, t("Pasang", "Install")) { upgrade = Some(x.clone()); }));
+        }
+        if let Some(x) = upgrade {
+            self.start(move |env, p, tx| {
+                p.set_stage(&tf!("Memperbarui {}", "Updating {}", x.name));
+                let r = homebrew::upgrade(env, &x);
+                let _ = tx.send(Msg::Upgraded(x, r));
+            });
+        }
         if let Some(u) = install {
             self.start(move |env, p, tx| {
                 let r = install::install(env, &u, p);

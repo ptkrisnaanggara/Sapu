@@ -1052,7 +1052,7 @@ fn remaining(p: &vitals::Power) -> String {
     }
 }
 
-fn switch(ui: &mut Ui, on: &mut bool, name: &str) {
+pub(super) fn switch(ui: &mut Ui, on: &mut bool, name: &str) {
     let (r, resp) = ui.allocate_exact_size(vec2(38.0, 22.0), Sense::click());
     if resp.clicked() {
         *on = !*on;

@@ -12,7 +12,7 @@ pub const LIBRARIES: &str = include_str!("../assets/pustaka.txt");
 /// Heading and text, each in Indonesian and English.
 pub type Part = [(&'static str, &'static str); 2];
 
-pub const SINCE: (&str, &str) = ("Berlaku sejak 25 Desember 2026.", "In effect since 25 December 2026.");
+pub const SINCE: (&str, &str) = ("Berlaku sejak 26 Desember 2026.", "In effect since 26 December 2026.");
 
 pub const TERMS: &[Part] = &[
     [("Persetujuan", "Agreement"),
@@ -49,11 +49,11 @@ pub const PRIVACY: &[Part] = &[
      ("Tidak ada akun, iklan, analitik, atau laporan otomatis. Pemindaian berjalan sepenuhnya di Mac Anda.",
       "There are no accounts, ads, analytics, or automatic reports. Scans run entirely on your Mac.")],
     [("Kapan Sapu memakai internet", "When Sapu goes online"),
-     ("Hanya saat Anda memintanya. Pemeriksaan dan pemasangan pembaruan menghubungi server pengembang aplikasinya. Uji kecepatan memakai alat bawaan macOS yang bertukar data dengan server Apple. Server itu bisa melihat alamat IP Anda seperti saat membuka situs web.",
-      "Only when you ask it to. Checking for and installing updates contacts the servers of those apps' developers. The speed test uses a tool built into macOS that exchanges data with Apple's servers. Those servers can see your IP address, as when you visit a website.")],
+     ("Sekali sehari Sapu bertanya ke GitHub apakah ada versi baru; matikan di Pengaturan. Selebihnya hanya saat Anda memintanya. Pemeriksaan dan pemasangan pembaruan menghubungi server pengembang aplikasinya, dan server Homebrew bila Anda memakainya. Uji kecepatan memakai alat bawaan macOS yang bertukar data dengan server Apple. Server itu bisa melihat alamat IP Anda seperti saat membuka situs web.",
+      "Once a day, Sapu asks GitHub whether there is a new version; turn this off in Settings. Otherwise only when you ask it to. Checking for and installing updates contacts the servers of those apps' developers, and those of Homebrew if you use it. The speed test uses a tool built into macOS that exchanges data with Apple's servers. Those servers can see your IP address, as when you visit a website.")],
     [("Yang disimpan di Mac Anda", "What is kept on your Mac"),
-     ("Pilihan bahasa, suara, menu bar, dan buka saat login di ~/Library/Application Support/Sapu, serta catatan berkas yang dibuang di ~/Library/Logs/Sapu/history.log. Anda boleh menghapusnya kapan saja.",
-      "Your language, sound, menu bar, and open at login choices in ~/Library/Application Support/Sapu, and a record of removed files in ~/Library/Logs/Sapu/history.log. You can delete them at any time.")],
+     ("Pilihan Anda dan daftar pengecualian di ~/Library/Application Support/Sapu, serta catatan berkas yang dibuang di ~/Library/Logs/Sapu/history.log. Anda boleh menghapusnya kapan saja. Tanpa catatan itu, Sapu tidak bisa lagi mengembalikan berkas.",
+      "Your choices and your list of exceptions in ~/Library/Application Support/Sapu, and a record of removed files in ~/Library/Logs/Sapu/history.log. You can delete them at any time. Without that record, Sapu can no longer put files back.")],
     [("Izin Full Disk Access", "Full Disk Access"),
      ("Tidak wajib. Izin ini dipakai untuk memeriksa folder yang dilindungi macOS, dan bisa dicabut lewat System Settings.",
       "Optional. It lets Sapu check folders that macOS protects, and you can withdraw it in System Settings.")],

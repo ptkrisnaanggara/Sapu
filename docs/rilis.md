@@ -4,14 +4,18 @@
 
 Ini versi awal. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya cadangan. Temukan masalah? [Laporkan di sini](https://github.com/ptkrisnaanggara/Sapu/issues).
 
-**Yang baru di 0.1.4**
-- Pemasang `Sapu-macos.pkg`, jadi Anda tidak perlu lagi memindahkan aplikasinya sendiri. `Sapu-macos.zip` tetap tersedia.
-- Sapu terbuka saat Anda login, hanya sebagai ikon di menu bar. Ini aktif sejak awal; matikan di panel Sapu, lewat ikon roda gigi.
-- Membuka Sapu dari Dock atau Applications kini memunculkan lagi jendela yang tersembunyi.
-- Riwayat kode lokal di JetBrains dan Android Studio tidak lagi ikut terbuang bersama cache.
-- Aplikasi di dalam subfolder Applications, seperti Utilities, kini bisa dihapus.
-- Pembersihan berkas besar tidak lagi tertahan lama sebelum mulai.
-- Tempat Sampah juga menampilkan berkas kosong, dan pemeriksaan pembaruan memberi tahu bila tidak ada sambungan.
+**Yang baru di 0.2.0**
+- **Riwayat dan kembalikan:** lihat semua yang pernah dibuang, lalu kembalikan dengan satu klik selama masih ada di Tempat Sampah.
+- **Pengecualian:** daftarkan berkas, folder, atau aplikasi yang tidak boleh disentuh Sapu.
+- **Proyek lama:** temukan `node_modules`, `target`, `build`, dan sejenisnya di proyek yang sudah sebulan lebih tidak diubah.
+- **Pemindaian terjadwal:** harian, mingguan, atau bulanan. Sapu hanya memberi tahu, tidak menghapus. Nyalakan di Pengaturan.
+- **Versi baru:** Sapu memberi tahu bila ada versi yang lebih baru. Ini bertanya ke GitHub sekali sehari dan bisa dimatikan di Pengaturan.
+- Pembaruan lewat Homebrew, serta jejak privasi Edge, Brave, dan Arc.
+
+**Diperbaiki**
+- Bila aplikasi gagal dihapus, pengaturan dan datanya sekarang tetap di tempatnya. Sebelumnya berkas itu tetap ikut masuk Tempat Sampah.
+- Aplikasi milik sistem, seperti yang dipasang lewat pemasang `.pkg`, kini dapat dihapus. macOS akan meminta kata sandi admin.
+- Kecepatan jaringan tidak lagi terhitung dua kali saat memakai VPN.
 
 ---
 **Download `Sapu-macos.pkg`** below and open it. The installer puts Sapu in your Applications folder. Runs on Apple Silicon and Intel, macOS 11 or later.
@@ -20,11 +24,15 @@ Ini versi awal. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya c
 
 This is an early version. Review the files before removing anything, and keep a backup.
 
-**New in 0.1.4**
-- An installer, `Sapu-macos.pkg`, so you no longer have to move the app yourself. `Sapu-macos.zip` is still available.
-- Sapu opens when you log in, showing only its menu bar icon. This is on by default; turn it off in the Sapu panel, under the gear icon.
-- Opening Sapu from the Dock or Applications now brings back a hidden window.
-- The local code history of JetBrains IDEs and Android Studio is no longer removed along with their caches.
-- Apps in a subfolder of Applications, such as Utilities, can now be uninstalled.
-- Removing large files no longer stalls before it starts.
-- The Trash also lists empty files, and checking for updates tells you when there is no connection.
+**New in 0.2.0**
+- **History and put back:** see everything that was removed, and restore it with one click while it is still in the Trash.
+- **Exceptions:** list the files, folders, or apps Sapu must never touch.
+- **Old projects:** find `node_modules`, `target`, `build`, and the like in projects unchanged for over a month.
+- **Scheduled scan:** daily, weekly, or monthly. Sapu only tells you, it removes nothing. Turn it on in Settings.
+- **New versions:** Sapu tells you when there is a newer one. This asks GitHub once a day, and you can turn it off in Settings.
+- Updates through Homebrew, and privacy traces of Edge, Brave, and Arc.
+
+**Fixed**
+- If an app cannot be uninstalled, its settings and data now stay where they are. Before, those files went to the Trash anyway.
+- Apps that belong to the system, such as those installed from a `.pkg`, can now be uninstalled. macOS asks for the admin password.
+- Network speed is no longer counted twice while using a VPN.

@@ -1,6 +1,6 @@
 use crate::lang::t;
 use crate::fsutil::{children, name, size_of};
-use crate::{Env, Group, Progress, Safety};
+use crate::{Env, Group, Progress, Safety, tf};
 use std::path::{Path, PathBuf};
 
 /// A SQLite file with its sidecars, which must go together or the database is corrupted.
@@ -23,16 +23,22 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
         }
     };
 
-    let profiles: Vec<PathBuf> = children(&env.lib("Application Support/Google/Chrome")).into_iter()
-        .filter(|d| name(d) == "Default" || name(d).starts_with("Profile ")).collect();
     let from = |dirs: &[PathBuf], files: &[&str]| -> Vec<PathBuf> {
         dirs.iter().flat_map(|d| files.iter().flat_map(|f| database(d, f))).collect()
     };
     let signout = t("Menghapus ini membuat Anda keluar dari semua situs.", "Removing this signs you out of every website.");
-    add(t("Riwayat Chrome", "Chrome history"), t("Riwayat jelajah dan situs teratas. Bookmark dan kata sandi tidak disentuh.", "Browsing history and top sites. Bookmarks and passwords are not touched."), Some("Google Chrome"),
-        from(&profiles, &["History", "Top Sites", "Visited Links"]));
-    add(t("Cookie Chrome", "Chrome cookies"), signout, Some("Google Chrome"),
-        profiles.iter().flat_map(|d| [d.clone(), d.join("Network")]).flat_map(|d| database(&d, "Cookies")).collect());
+    // These all build on Chromium and share its layout.
+    for (browser, dir, process) in [
+        ("Chrome", "Google/Chrome", "Google Chrome"), ("Edge", "Microsoft Edge", "Microsoft Edge"),
+        ("Brave", "BraveSoftware/Brave-Browser", "Brave Browser"), ("Arc", "Arc/User Data", "Arc"),
+    ] {
+        let profiles: Vec<PathBuf> = children(&env.lib("Application Support").join(dir)).into_iter()
+            .filter(|d| name(d) == "Default" || name(d).starts_with("Profile ")).collect();
+        add(&tf!("Riwayat {browser}", "{browser} history"), t("Riwayat jelajah dan situs teratas. Bookmark dan kata sandi tidak disentuh.", "Browsing history and top sites. Bookmarks and passwords are not touched."), Some(process),
+            from(&profiles, &["History", "Top Sites", "Visited Links"]));
+        add(&tf!("Cookie {browser}", "{browser} cookies"), signout, Some(process),
+            profiles.iter().flat_map(|d| [d.clone(), d.join("Network")]).flat_map(|d| database(&d, "Cookies")).collect());
+    }
 
     // Firefox keeps history and bookmarks in the same file, so history is left alone.
     let fox = children(&env.lib("Application Support/Firefox/Profiles"));

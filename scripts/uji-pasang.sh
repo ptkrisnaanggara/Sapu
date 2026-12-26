@@ -87,6 +87,24 @@ sudo plutil -replace CFBundleVersion -string 99 /Applications/Sapu.app/Contents/
 sudo codesign --force --sign - /Applications/Sapu.app
 echo "login setelah pembaruan: $(login)"
 
+# Removing and putting back, with a name that macOS could store in another form, and an exception.
+uji="$HOME/Library/Caches/id.uji.Café & co"
+mkdir -p "$uji" "$HOME/Library/Caches/id.uji.jaga"
+echo satu > "$uji/a"; echo dua > "$HOME/Library/Caches/id.uji.jaga/b"
+$sapu exclude add "$HOME/Library/Caches/id.uji.jaga"
+$sapu clean junk --yes > "$alat/bersih.txt" 2>&1 || true
+tail -5 "$alat/bersih.txt"
+[ ! -e "$uji" ] && [ -f "$HOME/Library/Caches/id.uji.jaga/b" ] || { echo "::error::pembersihan atau pengecualian tidak bekerja"; exit 1; }
+echo "ok: dibuang, dan yang dikecualikan tetap ada"
+$sapu history | grep "id.uji.Café"
+$sapu restore --yes | tail -3
+[ "$(cat "$uji/a")" = satu ] || { echo "::error::tidak kembali ke tempat asalnya"; exit 1; }
+echo "ok: dikembalikan dari Tempat Sampah"
+$sapu exclude remove "$HOME/Library/Caches/id.uji.jaga"
+rm -r "$uji" "$HOME/Library/Caches/id.uji.jaga"
+# Depends on Homebrew's servers, so the answer is shown rather than judged.
+$sapu updates | tail -5 || true
+
 # Apps from the App Store and installer packages belong to root. Removing one has to ask for the password, and
 # must leave its files alone when that is refused.
 akar="/Applications/Uji Akar.app"

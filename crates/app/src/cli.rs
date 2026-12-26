@@ -56,6 +56,25 @@ pub enum Command {
     Maintain { task: Option<String> },
     /// Apakah Sapu terbuka saat login, atau mengubahnya
     Login { change: Option<Switch> },
+    /// Yang pernah dibuang, dan apakah masih bisa dikembalikan
+    History,
+    /// Mengembalikan pembersihan terakhir dari Tempat Sampah. Tanpa --yes hanya menampilkan rencana
+    Restore {
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Daftar yang tidak boleh disentuh Sapu, atau mengubahnya
+    Exclude {
+        #[arg(value_enum, requires = "path")]
+        change: Option<Change>,
+        path: Option<PathBuf>,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+pub enum Change {
+    Add,
+    Remove,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
@@ -78,11 +97,12 @@ pub enum Module {
     Duplicates,
     Similar,
     Downloads,
+    Projects,
 }
 
 impl Module {
     pub fn scan(self, env: &Env, p: &Progress) -> Vec<Group> {
-        match self {
+        let mut found = match self {
             Module::Junk => junk::scan(env, p),
             Module::Ai => junk::ai(env, p),
             Module::Mail => junk::mail(env, p),
@@ -95,7 +115,13 @@ impl Module {
             Module::Duplicates => clutter::duplicates(env, p),
             Module::Similar => clutter::similar_images(env, p),
             Module::Downloads => clutter::downloads(env, p),
+            Module::Projects => projects::scan(env, p),
+        };
+        // Being an exception is no reason to hide that something looks like malware.
+        if self != Module::Threats {
+            env.rules.filter(env, &mut found);
         }
+        found
     }
 }
 
@@ -114,6 +140,9 @@ pub fn parse() -> Args {
             ("lens", "Contents of a folder by size"),
             ("status", "Current state of the system"),
             ("maintain", "List maintenance tasks, or run one"),
+            ("history", "What was removed, and whether it can still be put back"),
+            ("restore", "Put back the last clean from the Trash. Without --yes only shows the plan"),
+            ("exclude", "List what Sapu must never touch, or change it"),
             ("login", "Whether Sapu opens at login, or change it"),
         ] {
             c = c.mut_subcommand(name, |s| s.about(about));
@@ -192,7 +221,11 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             for x in &u {
                 println!("{}  {} → {}", x.app.name, x.app.version, x.latest);
             }
-            println!("{}", tf!("{} pembaruan ditemukan.", "{} updates found.", u.len()));
+            let brew = homebrew::outdated(&env)?;
+            for x in &brew {
+                println!("{}  {} → {}  (brew upgrade)", x.name, x.current, x.latest);
+            }
+            println!("{}", tf!("{} pembaruan ditemukan.", "{} updates found.", u.len() + brew.len()));
         }
         Command::Update { name, yes } => {
             let mut list = apps::list(&env, &p);
@@ -217,6 +250,49 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             println!("{:>9}  {}", human(tree.size), env.pretty(&tree.path));
             for c in tree.children.iter().take(30) {
                 println!("{:>9}  {}{}", human(c.size), c.name, if c.is_dir { "/" } else { "" });
+            }
+        }
+        Command::History => {
+            for b in history::load(&env).iter().rev() {
+                for e in &b.entries {
+                    let state = match e.state {
+                        history::State::InTrash => t("di Tempat Sampah", "in the Trash"),
+                        history::State::Restored => t("sudah kembali", "put back"),
+                        history::State::Gone => t("sudah dihapus", "deleted"),
+                    };
+                    println!("{}  {:>9}  {:<16}  {}", e.when, human(e.size), state, env.pretty(&e.path));
+                }
+            }
+        }
+        Command::Restore { yes } => {
+            let all = history::load(&env);
+            let last: Vec<_> = all.iter().map(|b| b.entries.iter().filter(|e| e.state == history::State::InTrash).collect::<Vec<_>>()).find(|v| !v.is_empty()).unwrap_or_default();
+            let mut failed = 0;
+            for e in &last {
+                match if yes { history::restore(&env, e) } else { Ok(()) } {
+                    Ok(()) => println!("{:>9}  {}", human(e.size), env.pretty(&e.path)),
+                    Err(why) => {
+                        failed += 1;
+                        eprintln!("  {} {}: {why}", t("dilewati", "skipped"), env.pretty(&e.path));
+                    }
+                }
+            }
+            if last.is_empty() {
+                println!("{}", t("Tidak ada yang bisa dikembalikan.", "There is nothing to put back."));
+            } else if !yes {
+                println!("{}", t("Belum ada yang diubah. Tambahkan --yes untuk mengembalikan.", "Nothing was changed. Add --yes to put these back."));
+            }
+            if failed > 0 {
+                return Err(tf!("{failed} item dilewati", "{failed} items skipped"));
+            }
+        }
+        Command::Exclude { change, path } => {
+            let env = match change.zip(path) {
+                Some((c, path)) => rules::change(&env, &std::path::absolute(path).map_err(|e| e.to_string())?, c == Change::Add)?,
+                None => env,
+            };
+            for p in &env.rules.list {
+                println!("{}", env.pretty(p));
             }
         }
         Command::Login { change } => {

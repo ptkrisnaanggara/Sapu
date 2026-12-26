@@ -610,3 +610,136 @@ fn traffic_through_a_vpn_counts_once() {
     let counted: Vec<_> = ["lo0", "en0", "en7", "utun3", "ppp0", "bridge0", "pdp_ip0"].into_iter().filter(|n| monitor::carries_traffic(n)).collect();
     assert_eq!(counted, ["en0", "en7", "pdp_ip0"]);
 }
+
+#[test]
+fn removed_things_can_be_put_back() {
+    let m = mac();
+    let mut gs = junk::scan(&m.env, &m.p);
+    select_all(&mut gs);
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert!(r.removed > 5 && r.trashed, "{r:?}");
+    let all = history::load(&m.env);
+    assert_eq!((all.len(), all[0].entries.len()), (2, r.removed));
+    let e = all[0].entries.iter().find(|e| e.path.ends_with("com.contoh.lukisan")).unwrap();
+    assert!(e.state == history::State::InTrash && e.size > 0);
+    history::restore(&m.env, e).unwrap();
+    assert!(m.home("Library/Caches/com.contoh.lukisan/thumbs.db").exists());
+    // Known to be back, also after a restart, and not done twice.
+    let again = history::load(&m.env);
+    assert_eq!(again[0].entries.iter().find(|x| x.path == e.path).unwrap().state, history::State::Restored);
+    assert!(history::restore(&m.env, e).is_err());
+
+    // Something new in the old place is not replaced.
+    let e = again[0].entries.iter().find(|e| e.path.ends_with("Logs/Catatan")).unwrap();
+    fs::write(&e.path, "baru").unwrap();
+    assert!(history::restore(&m.env, e).is_err());
+    assert_eq!(fs::read_to_string(&e.path).unwrap(), "baru");
+}
+
+#[test]
+fn a_namesake_in_the_trash_is_not_mistaken_for_what_was_removed() {
+    let m = mac();
+    let e = history::load(&m.env)[0].entries[0].clone();
+    assert_eq!(e.state, history::State::InTrash);
+    let bin = m.home(".Trash/lama.mov");
+    fs::rename(&bin, m.home("asli")).unwrap();
+    fs::write(&bin, "lain").unwrap();
+    assert_eq!(history::load(&m.env)[0].entries[0].state, history::State::Gone);
+    assert!(history::restore(&m.env, &e).is_err() && bin.exists());
+}
+
+#[test]
+fn old_and_odd_history_lines_are_harmless() {
+    let m = mac();
+    fs::write(m.home("Library/Logs/Sapu/history.log"), "1700000000\tTrash\t/a/b\nrusak\n\n5\n1800000000\tTrash\t/etc/x\t1\t2\t/etc/hosts\n").unwrap();
+    let all = history::load(&m.env);
+    assert_eq!(all.iter().map(|b| b.entries.len()).sum::<usize>(), 2);
+    assert!(all.iter().flat_map(|b| &b.entries).all(|e| e.state == history::State::Gone && history::restore(&m.env, e).is_err()));
+}
+
+#[test]
+fn exceptions_are_neither_offered_nor_removed() {
+    let m = mac();
+    let caches = m.home("Library/Caches/org.catatan.mac");
+    let mut old = junk::scan(&m.env, &m.p);
+    select_all(&mut old);
+    // Something deep inside keeps the folder around it, too.
+    let env = rules::change(&m.env, &caches.join("data"), true).unwrap();
+    let env = rules::change(&env, &m.env.sys("/Applications/Lukisan.app"), true).unwrap();
+    assert_eq!(env.rules.list.len(), 2);
+
+    // Results from before the change are refused at the last gate.
+    clean::clean(&env, &old, &m.p);
+    assert!(caches.join("data").exists() && m.home("Library/Caches/com.contoh.lukisan").exists());
+    assert!(!m.home("Library/Caches/Homebrew").exists());
+    let mut new = junk::scan(&env, &m.p);
+    env.rules.filter(&env, &mut new);
+    assert!(!labels(&new).iter().any(|l| l.contains("catatan") || l.contains("lukisan")), "{:?}", labels(&new));
+
+    let app = apps::list(&env, &m.p).into_iter().find(|a| a.name == "Lukisan").unwrap();
+    let mut plan = apps::uninstall_plan(&env, &app, &m.p);
+    select_all(&mut plan);
+    assert_eq!(clean::clean(&env, &plan, &m.p).removed, 0);
+    assert!(m.home("Library/Application Support/Lukisan").exists());
+
+    // Kept in a file, and undone the same way.
+    let env = rules::change(&m.env, &caches.join("data"), false).unwrap();
+    assert_eq!(env.rules.list.len(), 1);
+    assert!(safety::check(&env, &caches).is_ok());
+    assert!(rules::change(&env, &m.home("tidak-ada"), true).is_err());
+}
+
+#[test]
+fn an_unreadable_list_of_exceptions_stops_all_removal() {
+    let m = mac();
+    let file = m.home("Library/Application Support/Sapu/kecuali");
+    fs::create_dir_all(&file).unwrap(); // a folder where the list should be
+    let mut env = m.env.clone();
+    env.rules = std::sync::Arc::new(rules::Rules::load(&env));
+    assert_eq!(safety::check(&env, &m.home("Library/Caches/Homebrew")), Err(safety::Refusal::Excluded));
+}
+
+#[test]
+fn only_idle_projects_lose_their_build_output() {
+    let m = mac();
+    let gs = projects::scan(&m.env, &m.p);
+    let all: Vec<_> = gs.iter().map(|g| (g.title.as_str(), m.env.pretty(&g.items[0].path), g.items.len())).collect();
+    assert_eq!(all, [("Rust", "~/Proyek/alat-lama/target".into(), 1), ("Node.js", "~/Proyek/situs-lama/node_modules".into(), 1)]);
+    assert!(gs.iter().flat_map(|g| &g.items).all(|i| !i.selected && safety::check(&m.env, &i.path).is_ok()));
+}
+
+#[test]
+fn other_chromium_browsers_are_found() {
+    let gs = privacy::scan(&mac().env, &Progress::default());
+    let titles: Vec<_> = gs.iter().map(|g| (g.title.as_str(), g.requires_closed)).collect();
+    assert!(titles.contains(&("Riwayat Brave", Some("Brave Browser"))) && titles.contains(&("Cookie Edge", Some("Microsoft Edge"))), "{titles:?}");
+}
+
+#[test]
+fn reads_homebrew_and_release_answers() {
+    let v = homebrew::parse(r#"note
+{"formulae":[{"name":"jq","installed_versions":["1.6"],"current_version":"1.7.1","pinned":false,"pinned_version":null},
+ {"name":"node","installed_versions":["20"],"current_version":"22","pinned":true}],
+ "casks":[{"name":"visual-studio-code","installed_versions":["1.90"],"current_version":"1.95"},{"name":"--zap","installed_versions":["1"],"current_version":"2"}]}"#).unwrap();
+    let names: Vec<_> = v.iter().map(|p| (p.name.as_str(), p.current.as_str(), p.latest.as_str(), p.cask)).collect();
+    assert_eq!(names, [("visual-studio-code", "1.90", "1.95", true), ("jq", "1.6", "1.7.1", false)]);
+    assert!(homebrew::parse("Error: x").is_none());
+
+    assert_eq!(release::parse("https://github.com/a/b/releases/tag/v0.2.0").as_deref(), Some("0.2.0"));
+    for bad in ["", "https://github.com/a/b/releases", "https://x/releases/tag/v1\" & do", "https://x/releases/tag/vbeta"] {
+        assert!(release::parse(bad).is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn schedules_survive_restarts_and_clock_changes() {
+    let m = mac();
+    let mut s = settings::Settings::load(&m.env);
+    assert!(s.check_updates && !s.scan_due(u64::MAX));
+    (s.scan_every, s.last_scan) = (7, 1_000_000);
+    s.save(&m.env).unwrap();
+    let s = settings::Settings::load(&m.env);
+    assert!(!s.scan_due(1_000_000 + 6 * 86_400) && s.scan_due(1_000_000 + 7 * 86_400) && s.scan_due(5));
+    fs::write(m.home("Library/Application Support/Sapu/setelan.json"), "{\"scan_every\":1, \"masa_depan\":true}").unwrap();
+    assert_eq!(settings::Settings::load(&m.env).scan_every, 1);
+}

@@ -80,11 +80,14 @@ sapu clean junk --yes            # memindahkan item aman ke Tempat Sampah
 sapu uninstall "Nama Aplikasi"
 sapu update "Nama Aplikasi"
 sapu lens ~/Library
+sapu history                     # yang pernah dibuang
+sapu restore --yes               # mengembalikan pembersihan terakhir dari Tempat Sampah
+sapu exclude add ~/Proyek        # tidak akan pernah disentuh Sapu
 sapu status
 sapu maintain dns
 ```
 
-Modul: `junk ai mail system trash threats privacy leftovers large duplicates similar downloads`
+Modul: `junk ai mail system trash threats privacy leftovers large duplicates similar downloads projects`
 
 ## Pengaman
 
@@ -95,7 +98,9 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 - Hanya cache, log, dan sejenisnya yang dipilih otomatis.
 - Duplikat: minimal satu salinan selalu tersisa, dan isinya dibandingkan ulang tepat sebelum dibuang.
 - Peta Disk memakai aturan lebih ketat: pengaturan dan data aplikasi tidak bisa dipilih.
-- Riwayat penghapusan dicatat di `~/Library/Logs/Sapu/history.log`.
+- Berkas, folder, dan aplikasi di daftar pengecualian tidak pernah dibuang.
+- Riwayat penghapusan dicatat di `~/Library/Logs/Sapu/history.log`, dan item yang masih di Tempat Sampah bisa dikembalikan ke tempat asalnya.
+- Pemindaian terjadwal hanya memberi tahu; tidak ada yang dihapus otomatis.
 
 ## Dibandingkan CleanMyMac
 
@@ -106,8 +111,12 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 | Large & Old, Duplicates, Similar Images, Downloads | Ada; HEIC dibaca lewat `sips` bawaan macOS |
 | Space Lens | Ada, berupa gelembung; bisa memilih dan membuang |
 | Uninstaller, Leftovers | Ada |
-| Updater | Sebagian: memeriksa dan memasang pembaruan Sparkle (zip/dmg bertanda tangan Ed25519) |
-| Privacy, Application Permissions | Ada; riwayat Firefox dan Wi-Fi tidak disentuh |
+| Updater | Sebagian: memeriksa dan memasang pembaruan Sparkle (zip/dmg bertanda tangan Ed25519) dan Homebrew |
+| Privacy, Application Permissions | Ada untuk Chrome, Edge, Brave, Arc, Firefox, dan Safari; riwayat Firefox dan Wi-Fi tidak disentuh |
+| Ignore List | Ada, di Pengaturan › Pengecualian |
+| Sampah proyek developer (`node_modules`, `target`, `build`) | Ada, untuk proyek yang sebulan lebih tidak diubah |
+| Riwayat dan pengembalian berkas | Ada, di Pengaturan › Riwayat |
+| Pemindaian terjadwal | Ada; mati sejak awal |
 | Login/Background Items, Maintenance | Ada; Login Items dibuka lewat System Settings |
 | Malware | Sebagian: pemeriksaan pola, bukan antivirus |
 | Cloud Cleanup | Sebagian: hanya menampilkan ukuran lokal |

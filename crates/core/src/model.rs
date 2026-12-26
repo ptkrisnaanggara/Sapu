@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use crate::rules::Rules;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 /// Where to look for files. Overridable so tests and the demo can use a fake Mac.
@@ -9,20 +10,26 @@ pub struct Env {
     pub home: PathBuf,
     /// Prefix for system locations such as `/Applications`. `/` on a real Mac.
     pub root: PathBuf,
+    /// What must never be touched.
+    pub rules: Arc<Rules>,
 }
 
 impl Env {
     /// `SAPU_ROOT=/fake` uses `/fake/Users/demo` as home and `/fake` as the system root.
     pub fn detect() -> Option<Env> {
         if let Some(root) = std::env::var_os("SAPU_ROOT") {
-            return std::path::absolute(root).ok().map(Env::fake);
+            return std::path::absolute(root).ok().map(|r| Env::fake(r).with_rules());
         }
         let home = PathBuf::from(std::env::var_os("HOME")?);
-        home.is_absolute().then(|| Env { home, root: "/".into() })
+        home.is_absolute().then(|| Env { home, root: "/".into(), rules: Default::default() }.with_rules())
+    }
+
+    fn with_rules(self) -> Env {
+        Env { rules: Arc::new(Rules::load(&self)), ..self }
     }
 
     pub fn fake(root: PathBuf) -> Env {
-        Env { home: root.join("Users/demo"), root }
+        Env { home: root.join("Users/demo"), root, rules: Default::default() }
     }
 
     /// True when looking at the actual system rather than a fake root.

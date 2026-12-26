@@ -106,7 +106,7 @@ fn stem(n: &str) -> &str {
 }
 
 /// `name` is the id itself or something scoped below it (`com.foo.app.helper`).
-fn belongs(n: &str, id: &str) -> bool {
+pub(crate) fn belongs(n: &str, id: &str) -> bool {
     let (n, id) = (stem(n).to_lowercase(), id.to_lowercase());
     n == id || id.split('.').count() >= 3 && n.strip_prefix(&id).is_some_and(|r| r.starts_with('.'))
 }

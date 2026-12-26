@@ -9,6 +9,7 @@ use eframe::egui::{self, Align, Color32, FontId, Frame, Layout, Margin, Rect, Ri
 use sapu_core::access::Access;
 use sapu_core::apps::{App as Installed, Update};
 use sapu_core::cloud::Account;
+use sapu_core::homebrew::Package;
 use sapu_core::lang::t;
 use sapu_core::lens::Node;
 use sapu_core::monitor::Snapshot;
@@ -24,6 +25,7 @@ use std::time::Duration;
 
 mod menu;
 mod pages;
+mod settings;
 mod tour;
 
 /// Its presence means sounds are off.
@@ -31,7 +33,7 @@ const MUTE_FILE: &str = "Application Support/Sapu/senyap";
 /// Rows drawn per group; more would make long lists sluggish.
 const ROWS: usize = 200;
 
-const NAV: [View; 10] = [View::Care, View::Cleanup, View::Protection, View::Performance, View::Apps, View::Clutter, View::Lens, View::Cloud, View::Status, View::About];
+const NAV: [View; 11] = [View::Care, View::Cleanup, View::Protection, View::Performance, View::Apps, View::Clutter, View::Lens, View::Cloud, View::Status, View::Settings, View::About];
 const CARE: [(Module, View); 5] = [
     (Module::Junk, View::Cleanup),
     (Module::Ai, View::Cleanup),
@@ -53,7 +55,7 @@ enum Target { Modules(Vec<Module>), Plan, Lens }
 
 /// What the round button does.
 #[derive(Clone)]
-enum Act { Scan(Vec<Module>), Care, Confirm(Target), Cancel, Apps, LeavePlan, Updates, Home, Disk, ClearPicks, Cloud, Permissions }
+enum Act { Scan(Vec<Module>), Care, Confirm(Target), Cancel, Apps, LeavePlan, Updates, Home, Disk, ClearPicks, History, Cloud, Permissions }
 
 struct Cta { label: &'static str, sub: String, act: Act, enabled: bool }
 
@@ -71,6 +73,7 @@ fn about(m: Module) -> (&'static str, &'static str, Object) {
         Module::Large => (t("Besar & lama", "Large & old"), t("Berkas yang menyita tempat atau sudah setahun tidak disentuh.", "Files that take up a lot of space or were not touched for a year."), Object::Folder),
         Module::Duplicates => (t("Duplikat", "Duplicates"), t("Berkas dengan isi yang sama persis. Minimal satu salinan selalu disisakan.", "Files with exactly the same contents. At least one copy always stays."), Object::Copies),
         Module::Similar => (t("Gambar mirip", "Similar images"), t("Foto yang hampir sama, termasuk HEIC, dengan kualitas terbaik di urutan pertama.", "Photos that look almost the same, HEIC included, best quality first."), Object::Photos),
+        Module::Projects => (t("Proyek lama", "Old projects"), t("node_modules, target, build, dan sejenisnya di proyek yang sudah sebulan lebih tidak diubah.", "node_modules, target, build and the like in projects unchanged for over a month."), Object::Tiles),
         Module::Downloads => (t("Unduhan", "Downloads"), t("Installer, arsip, dan unduhan lama yang terlupakan.", "Forgotten installers, archives and old downloads."), Object::Folder),
     }
 }
@@ -87,6 +90,15 @@ enum Msg {
     Permissions(Result<Vec<Permission>, String>),
     Notice(Result<String, String>),
     Cleaned(Target, clean::Report),
+    Brew(Result<Vec<Package>, String>),
+    Upgraded(Package, Result<(), String>),
+    Restored(usize, Vec<(PathBuf, String)>),
+    /// Chosen to never be touched.
+    Except(PathBuf),
+    /// Newest version of Sapu, and whether the user asked for it.
+    Latest(Result<String, String>, bool),
+    /// Found by a scheduled scan.
+    Quiet(Vec<(Module, Vec<Group>)>),
     Done,
 }
 
@@ -110,6 +122,15 @@ struct Sapu {
     filter: String,
     plan: Option<(Installed, Vec<Group>)>,
     updates: Option<Vec<Update>>,
+    brew: Vec<Package>,
+    settings: sapu_core::settings::Settings,
+    settings_tab: settings::Tab,
+    /// Read again whenever something was removed or put back.
+    history: Option<Vec<history::Batch>>,
+    newest: Option<String>,
+    started: std::time::Instant,
+    /// The notice tells of files that can be put back.
+    undo: bool,
     lens: Option<Node>,
     lens_path: Vec<usize>,
     /// Chosen in the disk map, with sizes. Survives moving between folders.
@@ -204,6 +225,7 @@ impl Sapu {
         }
         let menu = Arc::new(std::sync::Mutex::new(menu::Menu::new(env.clone(), access, muted)));
         Sapu {
+            brew: vec![], settings: sapu_core::settings::Settings::load(&env), settings_tab: settings::Tab::General, history: None, newest: None, started: std::time::Instant::now(), undo: false,
             menu, sampler, lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, window_hidden, preview: None, quitting: false,
             ctx, tx, rx, stats, stat: None, cpu_history: vec![], view: View::Care,
             cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall, about_tab: AboutTab::Sapu,
@@ -221,6 +243,7 @@ impl Sapu {
         }
         let p = Arc::new(Progress::default());
         self.job = Some(p.clone());
+        self.undo = false;
         self.notice = None;
         self.failures.clear();
         let (env, tx, ctx) = (self.env.clone(), self.tx.clone(), self.ctx.clone());
@@ -285,6 +308,7 @@ impl Sapu {
                 self.ctx.request_repaint_of(id);
             }
             self.stat = Some(s);
+            self.keep_time();
         }
         while let Ok(m) = self.rx.try_recv() {
             match m {
@@ -321,6 +345,7 @@ impl Sapu {
                         Ok(if r.removed == 1 { format!("1 item ({}) {how}", human(r.bytes)) } else { tf!("{} item ({}) {how}", "{} items ({}) {how}", r.removed, human(r.bytes)) })
                     });
                     if r.removed > 0 {
+                        self.undo = r.trashed;
                         self.motion.celebrate(&self.ctx);
                         self.cue(Cue::Swept);
                         self.announce = false;
@@ -345,8 +370,26 @@ impl Sapu {
                     self.found.remove(&Module::Trash);
                     // Broken login items may be among what is gone.
                     self.agents = None;
+                    self.history = None;
                     self.prune_lens();
                 }
+                Msg::Brew(Ok(v)) => self.brew = v,
+                Msg::Brew(Err(e)) => self.notice = Some(Err(format!("Homebrew: {e}"))),
+                Msg::Upgraded(p, r) => {
+                    if r.is_ok() {
+                        self.brew.retain(|x| *x != p);
+                    }
+                    self.notice = Some(r.map(|_| tf!("{} diperbarui ke {}.", "{} was updated to {}.", p.name, p.latest)).map_err(|e| format!("{}: {e}", p.name)));
+                }
+                Msg::Restored(n, failed) => {
+                    self.notice = Some(if n == 0 { Err(t("Tidak ada yang dikembalikan.", "Nothing was put back.").into()) } else { Ok(tf!("{n} item dikembalikan ke tempat asalnya.", "{n} items are back in their place.")) });
+                    self.failures = failed;
+                    self.history = None;
+                    self.found.remove(&Module::Trash);
+                }
+                Msg::Except(path) => self.except(&path, true),
+                Msg::Latest(r, asked) => self.latest(r, asked),
+                Msg::Quiet(r) => self.quiet(r),
                 Msg::Done => {
                     let cancelled = self.job.take().is_some_and(|p| p.cancelled());
                     if matches!(self.notice, Some(Err(_))) {
@@ -419,6 +462,7 @@ impl Sapu {
         lang::set_english(on);
         crate::language::remember(&self.env, on);
         self.found.clear();
+        self.brew.clear();
         (self.plan, self.updates, self.agents, self.permissions) = (None, None, None, None);
         (self.notice, self.lens_refusals) = (None, None);
         self.failures.clear();
@@ -447,12 +491,17 @@ impl Sapu {
             Act::Apps => self.load_apps(),
             Act::LeavePlan => self.plan = None,
             Act::Disk => self.scan_disk(self.env.root.clone()),
+            Act::History => (self.view, self.settings_tab, self.notice) = (View::Settings, settings::Tab::History, None),
             Act::ClearPicks => self.lens_picked.clear(),
             Act::Updates => self.start(|env, p, tx| {
                 let r = apps::updates(&apps::list(env, p), p);
                 // A cancelled check says nothing about the apps it did not get to.
                 if !p.cancelled() {
                     let _ = tx.send(r.map_or_else(|e| Msg::Notice(Err(e)), Msg::Updates));
+                    if homebrew::installed(env).is_some() {
+                        p.set_stage(t("Bertanya ke Homebrew", "Asking Homebrew"));
+                        let _ = tx.send(Msg::Brew(homebrew::outdated(env)));
+                    }
                 }
             }),
             Act::Home => self.scan_disk(self.env.home.clone()),
@@ -487,7 +536,7 @@ impl Sapu {
 
         // These pages stay readable during a job; the others show its progress.
         let job = self.job.clone().filter(|_| !matches!(view, View::Status | View::About));
-        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, self.about_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
+        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, self.about_tab as u8, self.settings_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
         self.motion.frame(&ctx, view, page, job.is_some());
         let spin = job.is_some().then(|| Stage::get(&ctx).clock);
         egui::Panel::top("alat").exact_size(52.0).resizable(false).show_separator_line(false)
@@ -495,7 +544,7 @@ impl Sapu {
         self.tools.clear();
         egui::CentralPanel::default().frame(Frame::new().inner_margin(Margin { left: 18, right: 18, top: 0, bottom: 14 })).show(ui, |ui| {
             let full = ui.max_rect();
-            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance | View::About) { 116.0 } else { 0.0 };
+            let dock = if job.is_some() || !matches!(view, View::Status | View::Performance | View::Settings | View::About) { 116.0 } else { 0.0 };
             let mut page = ui.new_child(egui::UiBuilder::new().max_rect(full.with_max_y(full.bottom() - dock)));
             page.set_opacity(0.25 + 0.75 * Stage::get(&ctx).enter(0.0));
             self.cta = None;
@@ -506,7 +555,7 @@ impl Sapu {
             } else {
                 page.add_space(14.0);
                 self.notice_bar(&mut page);
-                egui::ScrollArea::vertical().id_salt((view as u8, if view == View::About { self.about_tab as u8 } else { 0 })).auto_shrink(false).show(&mut page, |ui| {
+                egui::ScrollArea::vertical().id_salt((view as u8, match view { View::About => self.about_tab as u8, View::Settings => self.settings_tab as u8, _ => 0 })).auto_shrink(false).show(&mut page, |ui| {
                     // Room for card shadows, which the scroll area would cut off.
                     Frame::new().inner_margin(Margin { left: 6, right: 12, top: 2, bottom: 16 }).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 10.0;
@@ -520,6 +569,7 @@ impl Sapu {
                             View::Lens => self.lens(ui),
                             View::Cloud => self.cloud(ui),
                             View::Status => self.status(ui),
+                            View::Settings => self.settings_page(ui),
                             View::About => self.about(ui),
                         }
                     });

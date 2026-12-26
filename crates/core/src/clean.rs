@@ -1,9 +1,8 @@
 use crate::lang::t;
 use crate::tf;
-use crate::{Env, Group, Progress, Removal, fsutil, safety};
+use crate::{Env, Group, Progress, Removal, fsutil, history, safety, settings};
 use serde::Serialize;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[derive(Default, Debug, Serialize)]
@@ -19,6 +18,8 @@ pub struct Report {
 pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
     let mut report = Report::default();
     let mut admin = vec![];
+    // One time for everything, which is how the history knows what belongs together.
+    let now = settings::now();
     for g in groups {
         let failed_before = report.failed.len();
         let chosen: Vec<_> = g.items.iter().filter(|i| i.selected).collect();
@@ -66,14 +67,15 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
                 continue;
             }
             let done = match g.removal {
-                Removal::Permanent => delete_from_trash(env, &item.path),
-                _ => trash(env, &item.path).map(|_| report.trashed = true),
+                Removal::Permanent => delete_from_trash(env, &item.path).map(|_| None),
+                _ => trash(env, &item.path).map(Some),
             };
             match done {
-                Ok(()) => {
+                Ok(to) => {
                     report.removed += 1;
                     report.bytes += item.size;
-                    log(env, g.removal, &item.path);
+                    report.trashed |= to.is_some();
+                    history::note(env, now, g.removal, &item.path, item.size, to.as_deref());
                 }
                 Err(e) => report.failed.push((item.path.clone(), e)),
             }
@@ -83,13 +85,13 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
         }
     }
     if !admin.is_empty() && !p.cancelled() {
-        clean_admin(env, &admin, p, &mut report);
+        clean_admin(env, &admin, p, now, &mut report);
     }
     report
 }
 
 /// Deletes everything that needs admin rights in one go, so the password is asked for once.
-fn clean_admin(env: &Env, items: &[&crate::Item], p: &Progress, report: &mut Report) {
+fn clean_admin(env: &Env, items: &[&crate::Item], p: &Progress, now: u64, report: &mut Report) {
     p.set_stage(t("Menunggu kata sandi admin", "Waiting for the admin password"));
     let mut ok = vec![];
     for i in items {
@@ -112,7 +114,7 @@ fn clean_admin(env: &Env, items: &[&crate::Item], p: &Progress, report: &mut Rep
         if real.symlink_metadata().is_err() {
             report.removed += 1;
             report.bytes += i.size;
-            log(env, Removal::Admin, &real);
+            history::note(env, now, Removal::Admin, &real, i.size, None);
         } else {
             report.failed.push((real, error.clone().unwrap_or_else(|| t("tidak dapat dihapus", "could not be removed").into())));
         }
@@ -148,15 +150,14 @@ fn ask_admin(args: &[&str]) -> Result<(), String> {
 /// Apps from the App Store and from installer packages belong to the system, so only an admin can move them.
 /// They become the user's own in the Trash, or emptying it would fail.
 #[cfg(target_os = "macos")]
-fn trash_as_admin(env: &Env, app: &Path) -> Result<(), String> {
+fn trash_as_admin(env: &Env, app: &Path) -> Result<PathBuf, String> {
     use std::os::unix::fs::MetadataExt;
     let owner = fs::metadata(&env.home).map_err(|e| e.to_string())?.uid().to_string();
     let bin = env.home.join(".Trash");
     let mut target = bin.join(fsutil::name(app));
     // Without Full Disk Access the Trash cannot be looked into, so only a clear "not found" counts as free.
     if !target.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
-        target = bin.join(format!("{} {now}.app", app.file_stem().unwrap_or_default().to_string_lossy()));
+        target = bin.join(format!("{} {}.app", app.file_stem().unwrap_or_default().to_string_lossy(), settings::now()));
     }
     let (Some(from), Some(to)) = (app.to_str(), target.to_str()) else {
         return Err(t("jalur tidak valid", "invalid path").into());
@@ -167,7 +168,7 @@ fn trash_as_admin(env: &Env, app: &Path) -> Result<(), String> {
         "-e", "end run", "--", from, to, &owner,
     ])?;
     // `mv -n` says nothing when it leaves a file where it is.
-    if app.symlink_metadata().is_ok() { Err(t("tidak dapat dihapus", "could not be removed").into()) } else { Ok(()) }
+    if app.symlink_metadata().is_ok() { Err(t("tidak dapat dihapus", "could not be removed").into()) } else { Ok(target) }
 }
 
 #[cfg(target_os = "macos")]
@@ -176,20 +177,33 @@ fn owned_by_another(env: &Env, path: &Path) -> bool {
     fs::metadata(&env.home).is_ok_and(|h| path.symlink_metadata().is_ok_and(|m| m.uid() != h.uid()))
 }
 
-/// Moves one path to the Trash after the safety check.
-pub fn trash(env: &Env, path: &Path) -> Result<(), String> {
+/// Returns where macOS put it, since clashing names are changed. The Finder's own way would ask for automation
+/// access and is much slower.
+#[cfg(target_os = "macos")]
+fn trash_item(path: &Path) -> Result<PathBuf, String> {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    let refused = || t("jalur tidak valid", "invalid path").to_owned();
+    let text = path.to_str().ok_or_else(refused)?;
+    let is_dir = path.symlink_metadata().is_ok_and(|m| m.is_dir());
+    let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(text), is_dir);
+    // The address must name the very file that passed the safety check.
+    if url.path().is_none_or(|p| p.to_string() != text) {
+        return Err(refused());
+    }
+    let mut to = None;
+    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, Some(&mut to)).map_err(|e| e.localizedDescription().to_string())?;
+    Ok(to.and_then(|u| u.path()).map(|p| p.to_string().into()).unwrap_or_default())
+}
+
+/// Moves one path to the Trash after the safety check, and returns its place there.
+pub fn trash(env: &Env, path: &Path) -> Result<PathBuf, String> {
     let path = safety::check(env, path).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     if env.is_real() {
-        use trash::macos::{DeleteMethod, TrashContextExtMacos};
-        let mut ctx = trash::TrashContext::new();
-        // The Finder method would prompt for automation access and is much slower.
-        ctx.set_delete_method(DeleteMethod::NsFileManager);
-        return match ctx.delete(&path) {
-            Ok(()) => Ok(()),
+        return match trash_item(&path) {
             // Outside home the safety check lets nothing but apps through.
             Err(_) if !path.starts_with(&env.home) && owned_by_another(env, &path) => trash_as_admin(env, &path),
-            Err(e) => Err(e.to_string()),
+            done => done,
         };
     }
     let dir = env.home.join(".Trash");
@@ -199,7 +213,8 @@ pub fn trash(env: &Env, path: &Path) -> Result<(), String> {
         .map(|n| dir.join(if n == 1 { name.clone() } else { format!("{name} {n}") }))
         .find(|t| t.symlink_metadata().is_err())
         .unwrap();
-    fs::rename(&path, target).map_err(|e| e.to_string())
+    fs::rename(&path, &target).map_err(|e| e.to_string())?;
+    Ok(target)
 }
 
 fn delete_from_trash(env: &Env, path: &Path) -> Result<(), String> {
@@ -207,15 +222,4 @@ fn delete_from_trash(env: &Env, path: &Path) -> Result<(), String> {
     let is_dir = path.symlink_metadata().is_ok_and(|m| m.is_dir());
     // Neither call follows symlinks.
     if is_dir { fs::remove_dir_all(&path) } else { fs::remove_file(&path) }.map_err(|e| e.to_string())
-}
-
-/// Append-only history, so users can find out what was removed. Best effort.
-fn log(env: &Env, how: Removal, path: &Path) {
-    let dir = env.lib("Logs/Sapu");
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
-    if fs::create_dir_all(&dir).is_ok()
-        && let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join("history.log"))
-    {
-        let _ = writeln!(f, "{now}\t{how:?}\t{}", path.display());
-    }
 }

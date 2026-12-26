@@ -18,7 +18,7 @@ fn roots(env: &Env) -> Vec<PathBuf> {
     ["Desktop", "Documents", "Downloads", "Movies", "Music", "Pictures"].iter().map(|d| env.home.join(d)).collect()
 }
 
-fn age_note(d: u64) -> String {
+pub(crate) fn age_note(d: u64) -> String {
     match d {
         0..=30 => tf!("diubah {d} hari lalu", "changed {d} days ago"),
         31..=364 => tf!("diubah {} bulan lalu", "changed {} months ago", d / 30),

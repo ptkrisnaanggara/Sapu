@@ -34,7 +34,7 @@ pub fn glass(alpha: u8) -> Color32 {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum View { Care, Cleanup, Protection, Performance, Apps, Clutter, Lens, Cloud, Status, About }
+pub enum View { Care, Cleanup, Protection, Performance, Apps, Clutter, Lens, Cloud, Status, Settings, About }
 
 pub struct Skin {
     pub top: Color32,
@@ -55,6 +55,7 @@ impl View {
             View::Lens => ([88, 58, 182], [28, 18, 80], [122, 78, 226]),
             View::Cloud => ([36, 102, 162], [18, 38, 82], [24, 114, 184]),
             View::Status => ([62, 84, 118], [20, 26, 50], [70, 100, 150]),
+            View::Settings => ([52, 70, 126], [20, 22, 58], [84, 96, 184]),
             View::About => ([84, 50, 146], [26, 18, 74], [176, 62, 166]),
         };
         let c = |v: [u8; 3]| Color32::from_rgb(v[0], v[1], v[2]);
@@ -72,6 +73,7 @@ impl View {
             View::Lens => t("Peta Disk", "Disk Map"),
             View::Cloud => "Cloud",
             View::Status => t("Kondisi Mac", "Mac Status"),
+            View::Settings => t("Pengaturan", "Settings"),
             View::About => t("Tentang Sapu", "About Sapu"),
         }
     }
@@ -87,6 +89,7 @@ impl View {
             View::Lens => Object::Bubbles,
             View::Cloud => Object::Cloud,
             View::Status => Object::Gauge,
+            View::Settings => Object::Chip,
         }
     }
 }
@@ -362,6 +365,21 @@ pub fn reveal_button(ui: &mut Ui) -> bool {
     resp.on_hover_text(name).clicked()
 }
 
+/// Stop sign that keeps a file out of every clean from now on.
+pub fn except_button(ui: &mut Ui) -> bool {
+    let (r, resp) = ui.allocate_exact_size(vec2(26.0, 22.0), Sense::click());
+    let name = t("Jangan pernah sentuh ini", "Never touch this");
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let hot = resp.hovered() || resp.has_focus();
+    if hot {
+        ui.painter().rect_filled(r, 7.0, glass(44));
+    }
+    let (c, s) = (r.center(), Stroke::new(1.6, if hot { Color32::WHITE } else { SOFT }));
+    ui.painter().circle_stroke(c, 6.2, s);
+    ui.painter().line_segment([c - vec2(4.3, 4.3), c + vec2(4.3, 4.3)], s);
+    resp.on_hover_text(name).clicked()
+}
+
 /// Arrow that turns down when open.
 pub fn chevron(ui: &mut Ui, open: f32) {
     let (r, _) = ui.allocate_exact_size(vec2(14.0, 18.0), Sense::hover());
@@ -595,7 +613,7 @@ pub fn round_button(ui: &mut Ui, c: Pos2, view: View, label: &str, sub: &str, en
 
 /// Sidebar entry with its coloured icon.
 pub fn nav_item(ui: &mut Ui, view: View, on: bool) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, view.name()));
     let hot = resp.hovered() || resp.has_focus();
     if on || hot {
@@ -656,6 +674,10 @@ pub fn icon(p: &Painter, view: View, c: Pos2, half: f32, color: Color32, width: 
             p.add(Shape::closed_line(pts, stroke));
         }
         View::Status => open(&[(-1.0, 0.1), (-0.5, 0.1), (-0.22, -0.72), (0.2, 0.78), (0.46, 0.1), (1.0, 0.1)]),
+        View::Settings => for (y, knob) in [(-0.68, 0.4), (0.0, -0.4), (0.68, 0.15)] {
+            open(&[(-0.95, y), (0.95, y)]);
+            p.circle_filled(at(knob, y), half * 0.27, color);
+        },
         View::About => {
             p.circle_stroke(c, half * 0.95, stroke);
             open(&[(0.0, -0.02), (0.0, 0.48)]);

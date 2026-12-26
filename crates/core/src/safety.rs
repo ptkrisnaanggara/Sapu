@@ -13,6 +13,7 @@ pub enum Refusal {
     InTrash,
     IsApp,
     AppData,
+    Excluded,
 }
 
 impl std::fmt::Display for Refusal {
@@ -25,6 +26,7 @@ impl std::fmt::Display for Refusal {
             Refusal::InTrash => t("sudah di Tempat Sampah; kosongkan lewat halaman Pembersihan", "already in the Trash; empty it on the Cleanup page"),
             Refusal::IsApp => t("hapus lewat halaman Aplikasi agar sisanya ikut terhapus", "remove it on the Applications page so its leftovers go too"),
             Refusal::AppData => t("data milik aplikasi atau macOS; gunakan halaman Pembersihan atau Aplikasi", "belongs to an app or macOS; use the Cleanup or Applications page"),
+            Refusal::Excluded => t("ada di daftar pengecualian Anda", "on your list of exceptions"),
         })
     }
 }
@@ -36,7 +38,9 @@ const KEEP: &[&str] = &[
     "Applications", "Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures",
     "Public", ".Trash", ".cache", ".config", ".local", ".npm", ".cargo", ".gradle", ".ollama", ".lmstudio",
     "Library/Application Scripts", "Library/Application Support", "Library/Application Support/Google",
-    "Library/Application Support/Google/Chrome", "Library/Application Support/Firefox",
+    "Library/Application Support/Google/Chrome", "Library/Application Support/Microsoft Edge",
+    "Library/Application Support/BraveSoftware/Brave-Browser", "Library/Application Support/Arc/User Data",
+    "Library/Application Support/Firefox",
     "Library/Application Support/Firefox/Profiles", "Library/Application Support/MobileSync",
     "Library/Application Support/MobileSync/Backup", "Library/Caches", "Library/Containers",
     "Library/Developer", "Library/Developer/Xcode", "Library/Group Containers", "Library/HTTPStorages",
@@ -65,6 +69,9 @@ pub fn check(env: &Env, path: &Path) -> Result<PathBuf, Refusal> {
     let real = parent.canonicalize().map_err(|_| Refusal::Missing)?.join(file);
     if real.symlink_metadata().is_err() {
         return Err(Refusal::Missing);
+    }
+    if env.rules.keeps(env, &real) {
+        return Err(Refusal::Excluded);
     }
 
     let home = env.home.canonicalize().map_err(|_| Refusal::Outside)?;
@@ -139,6 +146,9 @@ pub fn check_system(env: &Env, path: &Path) -> Result<PathBuf, Refusal> {
         return Err(Refusal::Protected);
     }
     let real = real.join(file);
+    if env.rules.keeps(env, &real) {
+        return Err(Refusal::Excluded);
+    }
     if real.symlink_metadata().is_err() { Err(Refusal::Missing) } else { Ok(real) }
 }
 

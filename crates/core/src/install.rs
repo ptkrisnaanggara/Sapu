@@ -156,7 +156,7 @@ pub fn swap(env: &Env, app: &App, new: &Path) -> Result<(), String> {
             Err(_) => tf!("gagal memasang; versi lama tersimpan sebagai {}", "installation failed; the old version was kept as {}", aside.display()),
         });
     }
-    clean::trash(env, &aside).map_err(|e| tf!("pembaruan terpasang, tetapi versi lama masih ada di {}: {e}", "the update is installed, but the old version is still at {}: {e}", aside.display()))
+    clean::trash(env, &aside).map(|_| ()).map_err(|e| tf!("pembaruan terpasang, tetapi versi lama masih ada di {}: {e}", "the update is installed, but the old version is still at {}: {e}", aside.display()))
 }
 
 fn copy_bundle(from: &Path, to: &Path) -> Result<(), String> {

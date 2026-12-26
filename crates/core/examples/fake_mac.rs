@@ -94,6 +94,26 @@ pub fn build(root: &Path) {
     write("Pictures/Photos Library.photoslibrary/originals/laporan.pdf", &photo);
     write("Library/CloudStorage/GoogleDrive-demo@contoh.id/kerja.key", &blob(26, 2000));
 
+    write("Library/Application Support/BraveSoftware/Brave-Browser/Default/History", &blob(40, 400));
+    write("Library/Application Support/Microsoft Edge/Profile 1/Network/Cookies", &blob(41, 90));
+
+    // A project left alone for months, one in use, and a folder that only looks like build output.
+    aged(write("Proyek/situs-lama/package.json", b"{}"), 200);
+    aged(write("Proyek/situs-lama/index.js", b"1"), 190);
+    write("Proyek/situs-lama/node_modules/besar/index.js", &blob(42, 5200));
+    aged(write("Proyek/alat-lama/Cargo.toml", b""), 95);
+    write("Proyek/alat-lama/target/debug/alat", &blob(43, 7800));
+    aged(write("Proyek/baru/package.json", b"{}"), 200);
+    write("Proyek/baru/index.js", b"1");
+    write("Proyek/baru/node_modules/x/index.js", &blob(44, 900));
+    write("Proyek/desain/build/gambar.dat", &blob(45, 300));
+
+    // As if Sapu had thrown the file in the Trash away yesterday.
+    let bin = home.join(".Trash/lama.mov");
+    let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&bin).unwrap());
+    let yesterday = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() - 93_000;
+    write("Library/Logs/Sapu/history.log", format!("{0}\tTrash\t{1}/Movies/lama.mov\t4505600\t{inode}\t{2}\n{0}\tTrash\t{1}/Downloads/dibuang.zip\t2100000\t1\t{1}/.Trash/dibuang.zip\n", yesterday, home.display(), bin.display()).as_bytes());
+
     // Two sizes of one picture, and an unrelated one.
     let pic = |name: &str, w: u32, flip: bool| {
         let img = image::RgbImage::from_fn(w, w, |x, y| {
