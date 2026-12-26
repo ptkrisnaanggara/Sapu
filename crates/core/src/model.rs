@@ -92,6 +92,8 @@ pub struct Group {
     pub requires_closed: Option<&'static str>,
     /// Hand-picked by the user rather than found by a scanner: stricter rules apply.
     pub manual: bool,
+    /// The groups after this one belong to it: if anything chosen here has to stay, they stay as well.
+    pub leads: bool,
     pub items: Vec<Item>,
 }
 
@@ -106,6 +108,7 @@ impl Group {
             identical: false,
             requires_closed: None,
             manual: false,
+            leads: false,
             items: vec![],
         }
     }

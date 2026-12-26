@@ -335,12 +335,16 @@ impl Sapu {
                     };
                     self.found.values_mut().for_each(prune);
                     if target == Target::Plan {
-                        self.plan = None;
+                        // An app that could not be removed stays open for review.
+                        self.plan = self.plan.take().filter(|p| p.0.path.exists());
+                        self.plan.iter_mut().for_each(|p| prune(&mut p.1));
                         if let Some(a) = &mut self.apps {
                             a.retain(|a| a.path.exists());
                         }
                     }
                     self.found.remove(&Module::Trash);
+                    // Broken login items may be among what is gone.
+                    self.agents = None;
                     self.prune_lens();
                 }
                 Msg::Done => {

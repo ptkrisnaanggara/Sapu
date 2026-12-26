@@ -20,6 +20,7 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
     let mut report = Report::default();
     let mut admin = vec![];
     for g in groups {
+        let failed_before = report.failed.len();
         let chosen: Vec<_> = g.items.iter().filter(|i| i.selected).collect();
         if chosen.is_empty() {
             continue;
@@ -77,6 +78,9 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
                 Err(e) => report.failed.push((item.path.clone(), e)),
             }
         }
+        if g.leads && report.failed.len() > failed_before {
+            break;
+        }
     }
     if !admin.is_empty() && !p.cancelled() {
         clean_admin(env, &admin, p, &mut report);
@@ -132,8 +136,44 @@ fn remove_as_admin(env: &Env, paths: &[&Path]) -> Result<(), String> {
         "-e", "do shell script c with administrator privileges", "-e", "end run", "--",
     ];
     args.extend(paths.iter().filter_map(|p| p.to_str()));
-    crate::performance::run("/usr/bin/osascript", &args).map(|_| ())
+    ask_admin(&args)
+}
+
+/// Runs an AppleScript that shows the system password dialog.
+fn ask_admin(args: &[&str]) -> Result<(), String> {
+    crate::performance::run("/usr/bin/osascript", args).map(|_| ())
         .map_err(|e| if e.contains("-128") { t("dibatalkan di dialog kata sandi", "cancelled in the password dialog").into() } else { e })
+}
+
+/// Apps from the App Store and from installer packages belong to the system, so only an admin can move them.
+/// They become the user's own in the Trash, or emptying it would fail.
+#[cfg(target_os = "macos")]
+fn trash_as_admin(env: &Env, app: &Path) -> Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+    let owner = fs::metadata(&env.home).map_err(|e| e.to_string())?.uid().to_string();
+    let bin = env.home.join(".Trash");
+    let mut target = bin.join(fsutil::name(app));
+    // Without Full Disk Access the Trash cannot be looked into, so only a clear "not found" counts as free.
+    if !target.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
+        target = bin.join(format!("{} {now}.app", app.file_stem().unwrap_or_default().to_string_lossy()));
+    }
+    let (Some(from), Some(to)) = (app.to_str(), target.to_str()) else {
+        return Err(t("jalur tidak valid", "invalid path").into());
+    };
+    ask_admin(&[
+        "-e", "on run argv", "-e", "set {a, b, u} to {quoted form of item 1 of argv, quoted form of item 2 of argv, quoted form of item 3 of argv}",
+        "-e", "do shell script \"/bin/mv -n \" & a & \" \" & b & \" && /usr/sbin/chown -Rh \" & u & \" \" & b with administrator privileges",
+        "-e", "end run", "--", from, to, &owner,
+    ])?;
+    // `mv -n` says nothing when it leaves a file where it is.
+    if app.symlink_metadata().is_ok() { Err(t("tidak dapat dihapus", "could not be removed").into()) } else { Ok(()) }
+}
+
+#[cfg(target_os = "macos")]
+fn owned_by_another(env: &Env, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    fs::metadata(&env.home).is_ok_and(|h| path.symlink_metadata().is_ok_and(|m| m.uid() != h.uid()))
 }
 
 /// Moves one path to the Trash after the safety check.
@@ -145,7 +185,12 @@ pub fn trash(env: &Env, path: &Path) -> Result<(), String> {
         let mut ctx = trash::TrashContext::new();
         // The Finder method would prompt for automation access and is much slower.
         ctx.set_delete_method(DeleteMethod::NsFileManager);
-        return ctx.delete(&path).map_err(|e| e.to_string());
+        return match ctx.delete(&path) {
+            Ok(()) => Ok(()),
+            // Outside home the safety check lets nothing but apps through.
+            Err(_) if !path.starts_with(&env.home) && owned_by_another(env, &path) => trash_as_admin(env, &path),
+            Err(e) => Err(e.to_string()),
+        };
     }
     let dir = env.home.join(".Trash");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

@@ -47,6 +47,12 @@ pub struct Consumer {
     pub app: Option<PathBuf>,
 }
 
+/// Loopback traffic never leaves the machine, and what goes through a tunnel or bridge is counted a second
+/// time on the hardware below it.
+pub fn carries_traffic(interface: &str) -> bool {
+    !["lo", "utun", "tun", "ipsec", "ppp", "gif", "stf", "bridge", "feth"].iter().any(|v| interface.starts_with(v))
+}
+
 /// The outermost bundle a program belongs to, so that helpers count towards their app.
 pub fn bundle_of(exe: &Path) -> Option<&Path> {
     exe.ancestors().filter(|a| a.extension().is_some_and(|e| e == "app")).last()
@@ -113,9 +119,8 @@ impl Monitor {
         by_cpu.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
         by_memory.truncate(5);
         by_cpu.truncate(5);
-        // Loopback traffic never leaves the machine.
         let rate = |f: fn(&sysinfo::NetworkData) -> u64| -> u64 {
-            let sum: u64 = self.net.iter().filter(|(n, _)| !n.to_string_lossy().starts_with("lo")).map(|(_, d)| f(d)).sum();
+            let sum: u64 = self.net.iter().filter(|(n, _)| carries_traffic(&n.to_string_lossy())).map(|(_, d)| f(d)).sum();
             (sum as f64 / secs) as u64
         };
         Snapshot {

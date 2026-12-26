@@ -587,3 +587,26 @@ fn silent_update_servers_are_not_mistaken_for_up_to_date() {
     app.feed = Some("https://localhost:1/appcast.xml".into());
     assert!(apps::updates(&[app], &m.p).is_err());
 }
+
+#[test]
+fn an_app_that_cannot_be_removed_keeps_its_files() {
+    use std::os::unix::fs::PermissionsExt;
+    let m = mac();
+    let app = apps::list(&m.env, &m.p).into_iter().find(|a| a.name == "Lukisan").unwrap();
+    let mut plan = apps::uninstall_plan(&m.env, &app, &m.p);
+    select_all(&mut plan);
+    let dir = m.env.sys("/Applications");
+    let lock = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o555);
+    let r = clean::clean(&m.env, &plan, &m.p);
+    lock(0o755);
+    assert!(app.path.exists() && r.removed == 0 && r.failed.len() == 1, "{r:?}");
+    assert!(m.home("Library/Preferences/com.contoh.lukisan.plist").exists());
+    assert!(m.home("Library/Application Support/Lukisan").exists());
+}
+
+#[test]
+fn traffic_through_a_vpn_counts_once() {
+    let counted: Vec<_> = ["lo0", "en0", "en7", "utun3", "ppp0", "bridge0", "pdp_ip0"].into_iter().filter(|n| monitor::carries_traffic(n)).collect();
+    assert_eq!(counted, ["en0", "en7", "pdp_ip0"]);
+}

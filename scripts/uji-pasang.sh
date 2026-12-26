@@ -86,3 +86,26 @@ $sapu login on
 sudo plutil -replace CFBundleVersion -string 99 /Applications/Sapu.app/Contents/Info.plist
 sudo codesign --force --sign - /Applications/Sapu.app
 echo "login setelah pembaruan: $(login)"
+
+# Apps from the App Store and installer packages belong to root. Removing one has to ask for the password, and
+# must leave its files alone when that is refused.
+akar="/Applications/Uji Akar.app"
+sisa="$HOME/Library/Caches/id.uji.akar"
+sudo mkdir -p "$akar/Contents/MacOS"
+sudo plutil -create xml1 "$akar/Contents/Info.plist"
+sudo plutil -insert CFBundleIdentifier -string id.uji.akar "$akar/Contents/Info.plist"
+sudo chown -R root:wheel "$akar"
+mkdir -p "$sisa"; echo isi > "$sisa/data"
+$sapu uninstall "Uji Akar" --yes > "$alat/hapus.txt" 2>&1 &
+dialog() { if pgrep -x osascript >/dev/null; then echo ya; else echo tidak; fi; }
+tunggu "aplikasi milik sistem meminta kata sandi" dialog ya
+sleep 3; screencapture -x "$foto/hapus-kata-sandi.png"
+pkill -x osascript
+wait $! || true
+cat "$alat/hapus.txt"
+[ -d "$akar" ] && [ -f "$sisa/data" ] || { echo "::error::berkas aplikasi terbuang padahal aplikasinya tetap ada"; exit 1; }
+echo "ok: aplikasi dan berkasnya tetap utuh"
+# The password cannot be typed here, so the command behind the dialog is run with sudo instead.
+sudo /bin/mv -n "$akar" "$HOME/.Trash/Uji Akar.app" && sudo /usr/sbin/chown -Rh "$(id -u)" "$HOME/.Trash/Uji Akar.app"
+[ ! -e "$akar" ] && rm -r "$HOME/.Trash/Uji Akar.app" "$sisa"
+echo "ok: dipindahkan sebagai admin, lalu bisa dihapus dari Tempat Sampah"

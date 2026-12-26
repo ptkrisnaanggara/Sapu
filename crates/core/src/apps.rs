@@ -116,6 +116,8 @@ pub fn uninstall_plan(env: &Env, app: &App, p: &Progress) -> Vec<Group> {
     p.set_stage(&app.name);
     let others: Vec<App> = installed(env).into_iter().filter(|a| a.path != app.path).collect();
     let mut bundle = Group::new(t("Aplikasi", "Application"), "", Safety::Safe);
+    // An app that stays must not lose its settings.
+    bundle.leads = true;
     bundle.push(app.path.clone(), size_of(&app.path, p), app.version.clone());
 
     let mut files = Group::new(t("Berkas terkait", "Related files"), t("Cocok persis dengan identitas aplikasi.", "Exact match with the app's identity."), Safety::Safe);
