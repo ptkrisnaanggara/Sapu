@@ -182,12 +182,15 @@ fn owned_by_another(env: &Env, path: &Path) -> bool {
 #[cfg(target_os = "macos")]
 fn trash_item(path: &Path) -> Result<PathBuf, String> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
+    use std::os::unix::fs::MetadataExt;
     let refused = || t("jalur tidak valid", "invalid path").to_owned();
     let text = path.to_str().ok_or_else(refused)?;
     let is_dir = path.symlink_metadata().is_ok_and(|m| m.is_dir());
     let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(text), is_dir);
-    // The address must name the very file that passed the safety check.
-    if url.path().is_none_or(|p| p.to_string() != text) {
+    // The address must name the very file that passed the safety check. macOS may spell it differently, since it
+    // stores accented letters in another form, so the files are compared and not their names.
+    let file = |p: &Path| p.symlink_metadata().map(|m| (m.dev(), m.ino())).ok();
+    if file(path).is_none() || url.path().and_then(|p| file(Path::new(&p.to_string()))) != file(path) {
         return Err(refused());
     }
     let mut to = None;

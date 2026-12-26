@@ -101,16 +101,23 @@ uji="$HOME/Library/Caches/id.uji.Café & co"
 mkdir -p "$uji" "$HOME/Library/Caches/id.uji.jaga"
 echo satu > "$uji/a"; echo dua > "$HOME/Library/Caches/id.uji.jaga/b"
 $sapu exclude add "$HOME/Library/Caches/id.uji.jaga"
+# Listed with the accent as one character, on disk as a letter and a mark.
+aksen="$HOME/Library/Caches/id.uji.jag"
+mkdir -p "$aksen$(printf 'a\314\201')"; echo tiga > "$aksen$(printf 'a\314\201')/c"
+$sapu exclude add "$aksen$(printf '\303\241')"
 $sapu clean junk --yes > "$alat/bersih.txt" 2>&1 || true
 tail -5 "$alat/bersih.txt"
 [ ! -e "$uji" ] && [ -f "$HOME/Library/Caches/id.uji.jaga/b" ] || { echo "::error::pembersihan atau pengecualian tidak bekerja"; exit 1; }
+[ -f "$aksen$(printf 'a\314\201')/c" ] || { echo "::error::pengecualian dengan huruf beraksen terbuang"; exit 1; }
 echo "ok: dibuang, dan yang dikecualikan tetap ada"
 $sapu history | grep "id.uji.Café"
 $sapu restore --yes | tail -3
 [ "$(cat "$uji/a")" = satu ] || { echo "::error::tidak kembali ke tempat asalnya"; exit 1; }
 echo "ok: dikembalikan dari Tempat Sampah"
 $sapu exclude remove "$HOME/Library/Caches/id.uji.jaga"
-rm -r "$uji" "$HOME/Library/Caches/id.uji.jaga"
+$sapu exclude remove "$aksen$(printf 'a\314\201')"
+[ -z "$($sapu exclude | grep id.uji)" ] || { echo "::error::pengecualian tidak terhapus"; exit 1; }
+rm -r "$uji" "$HOME/Library/Caches/id.uji.jaga" "$aksen$(printf 'a\314\201')"
 # Depends on Homebrew's servers, so the answer is shown rather than judged.
 $sapu updates | tail -5 || true
 

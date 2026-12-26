@@ -21,8 +21,15 @@ pub struct Rules {
     unreadable: bool,
 }
 
+/// The form paths are compared in. macOS takes upper and lower case, and the two ways Unicode has to write
+/// an accented letter, for the same name.
 fn lower(p: &Path) -> PathBuf {
-    p.to_string_lossy().to_lowercase().into()
+    let s = p.to_string_lossy().to_lowercase();
+    #[cfg(target_os = "macos")]
+    if !s.is_ascii() {
+        return objc2_foundation::NSString::from_str(&s).decomposedStringWithCanonicalMapping().to_string().into();
+    }
+    s.into()
 }
 
 impl Rules {
@@ -93,14 +100,25 @@ pub fn change(env: &Env, path: &Path, keep: bool) -> Result<Env, String> {
         if real.to_str().is_none_or(|s| s.contains(['\n', '\r'])) {
             return Err(t("nama ini tidak bisa disimpan", "this name cannot be stored").into());
         }
-        if !list.contains(&real) {
+        if !list.iter().any(|p| lower(p) == lower(&real)) {
             list.push(real);
             list.sort();
         }
     } else {
-        list.retain(|p| p != path);
+        list.retain(|p| lower(p) != lower(path));
     }
     let text: String = list.iter().map(|p| format!("{}\n", p.display())).collect();
     crate::settings::write(&env.lib(FILE), &text)?;
     Ok(Env { rules: Arc::new(Rules::of(env, list)), ..env.clone() })
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accents_match_however_they_are_written() {
+        assert_eq!(lower(Path::new("/a/Caf\u{e9}")), lower(Path::new("/a/cafe\u{301}")));
+        assert_ne!(lower(Path::new("/a/Caf\u{e9}")), lower(Path::new("/a/cafe")));
+    }
 }
