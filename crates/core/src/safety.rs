@@ -69,9 +69,11 @@ pub fn check(env: &Env, path: &Path) -> Result<PathBuf, Refusal> {
 
     let home = env.home.canonicalize().map_err(|_| Refusal::Outside)?;
     let Ok(rel) = real.strip_prefix(&home) else {
-        // Outside home only whole application bundles directly in /Applications qualify.
+        // Outside home only whole application bundles qualify, in /Applications or one folder deeper as in
+        // /Applications/Utilities.
         let apps = env.sys("/Applications").canonicalize().map_err(|_| Refusal::Outside)?;
-        let is_app = real.parent() == Some(&apps) && crate::fsutil::ext(&real) == "app";
+        let is_app = crate::fsutil::ext(&real) == "app"
+            && real.parent().is_some_and(|p| p == apps || p.parent() == Some(&apps) && !crate::fsutil::is_package(p));
         return if is_app { Ok(real) } else { Err(Refusal::Outside) };
     };
     if rel.as_os_str().is_empty() {

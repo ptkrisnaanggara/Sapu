@@ -41,13 +41,21 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
             admin.extend(chosen);
             continue;
         }
-        let survivor = g.items.iter().filter(|i| !i.selected).find_map(|i| fsutil::hash(&i.path).ok());
+        // The scan may be old, so a copy meant to stay could be gone by now. Only true copies are compared:
+        // elsewhere the items left alone can be huge and have nothing to do with the chosen ones.
+        let mut kept = g.items.iter().filter(|i| !i.selected);
+        let survivor = if g.identical { kept.find_map(|i| fsutil::hash(&i.path).ok()) } else { None };
+        if g.keep_one && !g.identical && !kept.any(|i| i.path.exists()) {
+            let why = t("salinan yang disisakan sudah tidak ada", "the copy meant to stay is gone");
+            report.failed.extend(chosen.iter().map(|i| (i.path.clone(), why.to_owned())));
+            continue;
+        }
         for item in chosen {
             if p.cancelled() {
                 return report;
             }
             p.set_stage(&item.label);
-            // The scan may be old: make sure a true copy still exists before removing this one.
+            // Make sure a true copy still exists before removing this one.
             if g.identical && (survivor.is_none() || fsutil::hash(&item.path).ok() != survivor) {
                 report.failed.push((item.path.clone(), t("isi berubah sejak pemindaian", "contents changed since the scan").into()));
                 continue;

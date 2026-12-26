@@ -87,13 +87,13 @@ pub struct Permission {
 
 pub fn service_title(s: &str) -> &str {
     match s {
-        "Camera" => "Kamera",
-        "Microphone" => "Mikrofon",
-        "AddressBook" => "Kontak",
-        "Calendar" => "Kalender",
-        "Reminders" => "Pengingat",
-        "Photos" => "Foto",
-        "AppleEvents" => "Otomatisasi",
+        "Camera" => t("Kamera", "Camera"),
+        "Microphone" => t("Mikrofon", "Microphone"),
+        "AddressBook" => t("Kontak", "Contacts"),
+        "Calendar" => t("Kalender", "Calendar"),
+        "Reminders" => t("Pengingat", "Reminders"),
+        "Photos" => t("Foto", "Photos"),
+        "AppleEvents" => t("Otomatisasi", "Automation"),
         "SystemPolicyDesktopFolder" => t("Folder Desktop", "Desktop folder"),
         "SystemPolicyDocumentsFolder" => t("Folder Documents", "Documents folder"),
         "SystemPolicyDownloadsFolder" => t("Folder Downloads", "Downloads folder"),

@@ -228,8 +228,9 @@ impl Sapu {
     }
 
     /// Explains Full Disk Access while it is missing. macOS has no prompt an app could trigger.
-    fn access_card(&mut self, ui: &mut Ui) {
-        if self.access != Access::Missing || self.access_hidden {
+    /// `always` is for pages that would look empty without an explanation.
+    fn access_card(&mut self, ui: &mut Ui, always: bool) {
+        if self.access != Access::Missing || self.access_hidden && !always {
             return;
         }
         card(ui, |ui| {
@@ -246,7 +247,7 @@ impl Sapu {
                 if primary(ui, true, t("Buka pengaturan", "Open settings")) && let Err(e) = access::open_settings(&self.env) {
                     self.notice = Some(Err(e));
                 }
-                if ui.button(t("Nanti saja", "Not now")).clicked() {
+                if !always && ui.button(t("Nanti saja", "Not now")).clicked() {
                     self.access_hidden = true;
                 }
             });
@@ -254,7 +255,7 @@ impl Sapu {
     }
 
     pub(super) fn care(&mut self, ui: &mut Ui) {
-        self.access_card(ui);
+        self.access_card(ui, false);
         if !CARE.iter().any(|c| self.found.contains_key(&c.0)) {
             hero(ui, View::Care, Object::Broom, View::Care.name(), t("Lima pemeriksaan sekaligus: sampah sistem, sampah AI, item mencurigakan, sisa aplikasi, dan duplikat.", "Five checks at once: system junk, AI junk, suspicious items, app leftovers and duplicates."), None);
             self.offer(t("Pindai", "Scan"), String::new(), Act::Care, true);
@@ -331,8 +332,7 @@ impl Sapu {
     /// Introduction, results and main button for one module.
     pub(super) fn module(&mut self, ui: &mut Ui, m: Module) {
         if self.access == Access::Missing && [Module::Mail, Module::Trash, Module::Privacy].contains(&m) {
-            self.access_hidden = false;
-            self.access_card(ui);
+            self.access_card(ui, true);
         }
         let (title, detail, object) = about(m);
         let Some(groups) = self.found.get(&m) else {

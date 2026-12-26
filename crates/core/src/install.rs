@@ -40,7 +40,7 @@ pub fn install(env: &Env, u: &Update, p: &Progress) -> Result<String, String> {
     let new = find_app(&unpacked, app, &u.build)?;
     verify_developer(&app.path, &new)?;
     if p.cancelled() {
-        return Err("dibatalkan".into());
+        return Err(t("dibatalkan", "cancelled").into());
     }
 
     p.set_stage(&tf!("Memasang {}", "Installing {}", app.name));
@@ -61,7 +61,7 @@ fn download(url: &str, to: &Path, p: &Progress) -> Result<(), String> {
         if p.cancelled() {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("dibatalkan".into());
+            return Err(t("dibatalkan", "cancelled").into());
         }
         std::thread::sleep(Duration::from_millis(200));
     }

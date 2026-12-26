@@ -29,6 +29,22 @@ fn third_party(env: &Env, rel: &str) -> Vec<PathBuf> {
         .collect()
 }
 
+/// JetBrains IDEs and Android Studio keep undo history of the user's own code among their caches, up to two
+/// folders down. Everything around it is offered instead of the folder as a whole.
+fn sparing_history(dir: PathBuf, depth: u32) -> Vec<PathBuf> {
+    const HISTORY: &str = "LocalHistory";
+    fn holds(dir: &std::path::Path, depth: u32) -> bool {
+        depth > 0 && children(dir).iter().any(|c| name(c) == HISTORY || holds(c, depth - 1))
+    }
+    if name(&dir) == HISTORY {
+        vec![]
+    } else if holds(&dir, depth) {
+        children(&dir).into_iter().flat_map(|c| sparing_history(c, depth - 1)).collect()
+    } else {
+        vec![dir]
+    }
+}
+
 pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
     use Safety::*;
     let mut out = vec![];
@@ -43,8 +59,9 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
     };
 
     // AI and Homebrew caches have their own groups below.
-    let caches = third_party(env, "Library/Caches");
-    let (brew, caches): (Vec<_>, Vec<_>) = caches.into_iter().partition(|c| {
+    let caches = third_party(env, "Library/Caches").into_iter()
+        .flat_map(|c| if ["JetBrains", "Google"].contains(&name(&c).as_str()) { sparing_history(c, 2) } else { vec![c] });
+    let (brew, caches): (Vec<_>, Vec<_>) = caches.partition(|c| {
         ["homebrew", "pip", "yarn", "go-build", "cocoapods", "org.swift.swiftpm"].contains(&name(c).to_lowercase().as_str())
     });
     add(t("Cache aplikasi", "App caches"), t("Dibuat ulang otomatis oleh aplikasi saat diperlukan.", "Recreated by the apps when needed."), Safe, caches);
@@ -133,6 +150,11 @@ pub fn trash_bin(env: &Env, p: &Progress) -> Vec<Group> {
     p.set_stage(t("Tempat sampah", "Trash"));
     let mut g = Group::new(t("Tempat Sampah", "Trash"), t("Dihapus PERMANEN dan tidak bisa dikembalikan.", "Removed PERMANENTLY and cannot be restored."), Safety::Review);
     g.removal = Removal::Permanent;
-    fill(&mut g, children(&env.home.join(".Trash")), p);
+    // Finder's own notes are not something the user threw away; empty files and folders are.
+    for path in children(&env.home.join(".Trash")).into_iter().filter(|f| name(f) != ".DS_Store") {
+        let size = size_of(&path, p);
+        g.push(path, size, "");
+    }
+    g.items.sort_by_key(|i| std::cmp::Reverse(i.size));
     if g.items.is_empty() { vec![] } else { vec![g] }
 }

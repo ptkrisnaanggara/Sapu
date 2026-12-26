@@ -178,7 +178,7 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             let hits: Vec<_> = list.iter().filter(|a| a.name.eq_ignore_ascii_case(&name) || a.id.eq_ignore_ascii_case(&name)).collect();
             match hits[..] {
                 [app] => {
-                    if yes && env.is_real() && monitor::is_running(&app.name) {
+                    if yes && env.is_real() && monitor::is_app_running(app) {
                         return Err(tf!("tutup {} terlebih dahulu", "quit {} first", app.name));
                     }
                     execute(&env, &apps::uninstall_plan(&env, app, &p), yes, &p)?
@@ -188,7 +188,7 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             }
         }
         Command::Updates => {
-            let u = apps::updates(&apps::list(&env, &p), &p);
+            let u = apps::updates(&apps::list(&env, &p), &p)?;
             for x in &u {
                 println!("{}  {} → {}", x.app.name, x.app.version, x.latest);
             }
@@ -200,7 +200,7 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             if list.len() != 1 {
                 return Err(tf!("{} aplikasi cocok dengan \"{name}\"; gunakan nama lengkap atau bundle ID", "{} apps match \"{name}\"; use the full name or bundle ID", list.len()));
             }
-            let Some(u) = apps::updates(&list, &p).pop() else {
+            let Some(u) = apps::updates(&list, &p)?.pop() else {
                 println!("{}", t("Tidak ada pembaruan yang ditemukan.", "No update was found."));
                 return Ok(());
             };

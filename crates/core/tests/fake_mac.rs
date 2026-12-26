@@ -520,3 +520,70 @@ fn reads_this_mac() {
     assert!(v.memory.is_some_and(|m| m.active > 0 && m.wired > 0));
     assert!(v.link.is_some());
 }
+
+#[test]
+fn code_history_kept_among_caches_is_never_offered() {
+    let m = mac();
+    let write = |rel: &str| {
+        fs::create_dir_all(m.home(rel).parent().unwrap()).unwrap();
+        fs::write(m.home(rel), [1u8; 9000]).unwrap();
+    };
+    for f in ["JetBrains/IntelliJIdea2026.1/LocalHistory/changes.dat", "JetBrains/IntelliJIdea2026.1/index/a.dat", "JetBrains/Toolbox/b.dat",
+        "Google/AndroidStudio2026.1/LocalHistory/changes.dat", "Google/Chrome/c.dat"] {
+        write(&format!("Library/Caches/{f}"));
+    }
+    let r = clean::clean(&m.env, &junk::scan(&m.env, &m.p), &m.p);
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    for ide in ["JetBrains/IntelliJIdea2026.1", "Google/AndroidStudio2026.1"] {
+        assert!(m.home(&format!("Library/Caches/{ide}/LocalHistory/changes.dat")).exists());
+    }
+    for gone in ["JetBrains/IntelliJIdea2026.1/index", "JetBrains/Toolbox", "Google/Chrome"] {
+        assert!(!m.home(&format!("Library/Caches/{gone}")).exists(), "{gone}");
+    }
+}
+
+#[test]
+fn the_last_similar_picture_stays() {
+    let m = mac();
+    let mut gs = clutter::similar_images(&m.env, &m.p);
+    let g = &mut gs[0];
+    g.items.iter_mut().skip(1).for_each(|i| i.selected = true);
+    fs::remove_file(&g.items[0].path).unwrap();
+    let r = clean::clean(&m.env, &gs[..1], &m.p);
+    assert_eq!((r.removed, r.failed.len()), (0, gs[0].items.len() - 1));
+    assert!(gs[0].items[1].path.exists());
+}
+
+#[test]
+fn apps_one_folder_deep_can_be_removed_but_nothing_inside_apps() {
+    let m = mac();
+    let check = |p: &str| {
+        let p = m.env.sys(p);
+        fs::create_dir_all(&p).unwrap();
+        safety::check(&m.env, &p)
+    };
+    assert!(check("/Applications/Utilities/Alat.app").is_ok());
+    assert!(check("/Applications/Luar.app/Dalam.app").is_err());
+    assert!(check("/Applications/A/B/Terlalu Dalam.app").is_err());
+    assert!(check("/Applications/Utilities").is_err());
+}
+
+#[test]
+fn trash_lists_empty_files_but_not_finders_notes() {
+    let m = mac();
+    fs::write(m.home(".Trash/kosong.txt"), "").unwrap();
+    fs::write(m.home(".Trash/.DS_Store"), "x").unwrap();
+    let gs = junk::trash_bin(&m.env, &m.p);
+    let all = labels(&gs);
+    assert!(all.contains(&"kosong.txt") && !all.contains(&".DS_Store"));
+}
+
+#[test]
+fn silent_update_servers_are_not_mistaken_for_up_to_date() {
+    let m = mac();
+    let mut app = apps::list(&m.env, &m.p).remove(0);
+    app.feed = None;
+    assert!(apps::updates(std::slice::from_ref(&app), &m.p).unwrap().is_empty());
+    app.feed = Some("https://localhost:1/appcast.xml".into());
+    assert!(apps::updates(&[app], &m.p).is_err());
+}

@@ -444,7 +444,13 @@ impl Sapu {
             Act::LeavePlan => self.plan = None,
             Act::Disk => self.scan_disk(self.env.root.clone()),
             Act::ClearPicks => self.lens_picked.clear(),
-            Act::Updates => self.start(|env, p, tx| { let _ = tx.send(Msg::Updates(apps::updates(&apps::list(env, p), p))); }),
+            Act::Updates => self.start(|env, p, tx| {
+                let r = apps::updates(&apps::list(env, p), p);
+                // A cancelled check says nothing about the apps it did not get to.
+                if !p.cancelled() {
+                    let _ = tx.send(r.map_or_else(|e| Msg::Notice(Err(e)), Msg::Updates));
+                }
+            }),
             Act::Home => self.scan_disk(self.env.home.clone()),
             Act::Cloud => self.start(|env, p, tx| {
                 let v = cloud::scan(env, p);

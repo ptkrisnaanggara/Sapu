@@ -195,7 +195,7 @@ pub fn similar_images(env: &Env, p: &Progress) -> Vec<Group> {
 }
 
 pub fn downloads(env: &Env, p: &Progress) -> Vec<Group> {
-    p.set_stage("Unduhan");
+    p.set_stage(t("Unduhan", "Downloads"));
     let mut installers = Group::new(t("Installer", "Installers"), t("Biasanya tidak diperlukan setelah aplikasi terpasang.", "Usually not needed once the app is installed."), Safety::Review);
     let mut archives = Group::new(t("Arsip", "Archives"), t("Berkas terkompresi.", "Compressed files."), Safety::Review);
     let mut old = Group::new(t("Unduhan lama", "Old downloads"), t("Tidak diubah lebih dari 90 hari.", "Unchanged for more than 90 days."), Safety::Review);

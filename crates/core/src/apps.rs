@@ -115,7 +115,7 @@ fn belongs(n: &str, id: &str) -> bool {
 pub fn uninstall_plan(env: &Env, app: &App, p: &Progress) -> Vec<Group> {
     p.set_stage(&app.name);
     let others: Vec<App> = installed(env).into_iter().filter(|a| a.path != app.path).collect();
-    let mut bundle = Group::new("Aplikasi", "", Safety::Safe);
+    let mut bundle = Group::new(t("Aplikasi", "Application"), "", Safety::Safe);
     bundle.push(app.path.clone(), size_of(&app.path, p), app.version.clone());
 
     let mut files = Group::new(t("Berkas terkait", "Related files"), t("Cocok persis dengan identitas aplikasi.", "Exact match with the app's identity."), Safety::Safe);
@@ -257,11 +257,13 @@ pub fn update_for(app: &App, r: Release) -> Option<Update> {
     Some(Update { app: app.clone(), latest: r.version, build: r.build, url: r.url, signature: r.signature, blocked: blocked.map(str::to_owned) })
 }
 
-/// Asks each app's own Sparkle feed for a newer version. Contacts the vendors' servers.
-pub fn updates(apps: &[App], p: &Progress) -> Vec<Update> {
+/// Asks each app's own Sparkle feed for a newer version. Contacts the vendors' servers. Fails if none of
+/// them answers, which must not look like everything being up to date.
+pub fn updates(apps: &[App], p: &Progress) -> Result<Vec<Update>, String> {
     p.set_stage(t("Memeriksa pembaruan", "Checking for updates"));
     let os = sysinfo::System::os_version().unwrap_or_default();
-    apps.par_iter()
+    let answered = std::sync::atomic::AtomicBool::new(false);
+    let found = apps.par_iter()
         .filter(|_| !p.cancelled())
         .filter_map(|app| {
             let out = Command::new("/usr/bin/curl")
@@ -270,7 +272,15 @@ pub fn updates(apps: &[App], p: &Progress) -> Vec<Update> {
                 .output()
                 .ok()?;
             p.tick();
+            if out.status.success() {
+                answered.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
             update_for(app, parse_appcast(std::str::from_utf8(&out.stdout).ok()?, &os)?)
         })
-        .collect()
+        .collect();
+    if answered.into_inner() || p.cancelled() || apps.iter().all(|a| a.feed.is_none()) {
+        Ok(found)
+    } else {
+        Err(t("Tidak ada server pembaruan yang menjawab. Periksa sambungan internet Anda.", "No update server answered. Check your internet connection.").into())
+    }
 }

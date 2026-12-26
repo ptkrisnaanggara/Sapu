@@ -856,7 +856,7 @@ impl Menu {
             left(ui, x + 50.0, y, &c.name, 12.5, false, Color32::WHITE, 210.0);
             right(ui, x + 342.0, y, &value(c), 12.5, false, Color32::WHITE);
             // Only real apps can be asked to quit in the usual way, with a chance to save.
-            if c.app.as_ref().is_some_and(|a| !a.ends_with("Finder.app") && !a.ends_with("Sapu.app")) && link(ui, x + 408.0, y, t("Keluar", "Quit")) {
+            if c.pid != 0 && c.app.as_ref().is_some_and(|a| !a.ends_with("Finder.app") && !a.ends_with("Sapu.app")) && link(ui, x + 408.0, y, t("Keluar", "Quit")) {
                 self.acts.push(Go::QuitApp(c.pid));
             }
             y += 33.0;

@@ -262,7 +262,7 @@ pub fn pretend_snapshot(env: &Env, s: &mut Snapshot) {
     (s.disk_free, s.disk_total) = (234_300_000_000, 494_380_000_000);
     (s.rx_per_s, s.tx_per_s, s.cores) = (513_000, 24_000, 12);
     s.uptime = 2 * 86_400 + 5 * 3_600;
-    let app = |name: &str, cpu, mem| Consumer { name: name.into(), pid: 0, cpu, mem, app: Some(env.sys(&format!("/Applications/{name}.app"))) };
+    let app = |name: &str, cpu, mem| Consumer { name: name.into(), pid: 1, cpu, mem, app: Some(env.sys(&format!("/Applications/{name}.app"))) };
     s.by_memory = vec![app("Lukisan", 6.0, 2_920_000_000), app("Catatan", 1.2, 1_110_000_000), app("Lukisan Beta", 0.4, 675_000_000)];
     s.by_cpu = s.by_memory.clone();
 }
