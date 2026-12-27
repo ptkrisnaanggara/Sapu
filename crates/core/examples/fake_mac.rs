@@ -94,12 +94,10 @@ pub fn build(root: &Path) {
     write("Pictures/Photos Library.photoslibrary/originals/laporan.pdf", &photo);
     write("Library/CloudStorage/GoogleDrive-demo@contoh.id/kerja.key", &blob(26, 2000));
 
-    // iCloud: two files not opened for long, one in use, and one that is no longer on this Mac.
+    // iCloud: two files left alone for long, one in use, and one that is no longer on this Mac.
     let drive = "Library/Mobile Documents/com~apple~CloudDocs";
     for (name, kb, days) in [("Video/pernikahan.mov", 42_000, 400), ("Arsip/pindaian-2023.zip", 18_000, 210), ("Kerja/presentasi.mov", 9_000, 3)] {
-        let f = write(&format!("{drive}/{name}"), &blob(27, kb));
-        let t = SystemTime::now() - Duration::from_secs(days * 86_400);
-        fs::File::options().write(true).open(f).unwrap().set_times(fs::FileTimes::new().set_accessed(t).set_modified(t)).unwrap();
+        aged(write(&format!("{drive}/{name}"), &blob(27, kb)), days);
     }
     fs::File::create(home.join(drive).join("Video/di-cloud-saja.mov")).unwrap().set_len(700_000_000).unwrap();
 
@@ -131,7 +129,7 @@ pub fn build(root: &Path) {
         let gb = 268.0 - 0.9 * i as f64 + if i > 21 { 24.0 } else { 0.0 } - if age < 7 { (7 - age) as f64 * 2.8 } else { 0.0 } + (i as f64 * 1.7).sin() * 1.4;
         format!(r#"{{"when":{},"free":{},"total":494380000000}}"#, now - age * 86_400, if age == 0 { 234_300_000_000 } else { (gb * 1e9) as u64 })
     }).collect();
-    let sizes: Vec<String> = [(30u64, [61.0, 12.4, 3.1, 0.9, 88.0, 34.0]), (7, [66.2, 14.0, 3.3, 1.1, 91.0, 36.2]), (0, [79.5, 21.7, 4.6, 1.2, 111.4, 36.5])].iter().map(|(age, gb)| {
+    let sizes: Vec<String> = [(30u64, [61.0, 12.4, 3.1, 0.9, 88.0, 34.0]), (7, [66.2, 14.0, 3.3, 1.1, 91.0, 36.2]), (0, [79.5, 21.7, 4.6, 1.2, 112.8, 44.6])].iter().map(|(age, gb)| {
         let folders: Vec<String> = ["Movies", "Library/Developer/Xcode/DerivedData", "Library/Caches/com.contoh.lukisan", "Downloads", "", "Library"].iter().zip(gb)
             .map(|(p, gb)| format!("{:?}:{}", home.join(p).to_str().unwrap().trim_end_matches('/'), (gb * 1e9) as u64)).collect();
         format!(r#"{{"when":{},"full":true,"floor":50000000,"folders":{{{}}}}}"#, now - age * 86_400, folders.join(","))

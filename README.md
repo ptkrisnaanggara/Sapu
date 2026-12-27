@@ -46,6 +46,9 @@ roda gigi, lalu matikan **Buka saat login**.
 
 Tanpa pemasang, `Sapu.app` juga tersedia dalam `Sapu-macos.zip`.
 
+Sejak versi 0.3.0, Sapu bisa memperbarui dirinya di Pengaturan. Unduhannya hanya dipasang bila tanda tangan Ed25519-nya
+cocok dengan kunci di dalam aplikasi. Izin Full Disk Access perlu diberikan ulang setelahnya.
+
 Versi lain dan checksum SHA-256 ada di [halaman Releases](https://github.com/ptkrisnaanggara/Sapu/releases).
 
 ## Menjalankan dari kode sumber
@@ -85,6 +88,9 @@ sapu lens ~/Library
 sapu history                     # yang pernah dibuang
 sapu restore --yes               # mengembalikan pembersihan terakhir dari Tempat Sampah
 sapu exclude add ~/Proyek        # tidak akan pernah disentuh Sapu
+sapu growth                      # folder yang membesar dalam seminggu
+sapu offload                     # berkas iCloud yang bisa dilepas dari Mac ini
+sapu self-update --yes           # memasang versi baru Sapu
 sapu status
 sapu maintain dns
 ```
@@ -103,6 +109,7 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 - Berkas, folder, dan aplikasi di daftar pengecualian tidak pernah dibuang.
 - Riwayat penghapusan dicatat di `~/Library/Logs/Sapu/history.log`, dan item yang masih di Tempat Sampah bisa dikembalikan ke tempat asalnya.
 - Pemindaian terjadwal hanya memberi tahu; tidak ada yang dihapus otomatis.
+- Berkas iCloud hanya dilepas dari Mac bila macOS menyatakan unggahannya selesai. Tidak ada yang dipilih otomatis.
 
 ## Dibandingkan CleanMyMac
 
@@ -121,7 +128,8 @@ Modul: `junk ai mail system trash threats privacy leftovers large duplicates sim
 | Pemindaian terjadwal | Ada; mati sejak awal |
 | Login/Background Items, Maintenance | Ada; Login Items dibuka lewat System Settings |
 | Malware | Sebagian: pemeriksaan pola, bukan antivirus |
-| Cloud Cleanup | Sebagian: hanya menampilkan ukuran lokal |
+| Cloud Cleanup | Sebagian: berkas iCloud Drive bisa dilepas dari Mac; layanan lain hanya ditampilkan ukurannya |
+| Riwayat ruang disk | Ada: ruang kosong per hari dan folder yang membesar; pengukuran folder harian bisa dimatikan |
 | Menu | Ada: panel kesehatan Mac dengan rincian perlindungan, disk, memori, baterai, CPU, jaringan (termasuk uji kecepatan), dan perangkat terhubung, ditambah rekomendasi harian. Tanpa pemantauan malware terus-menerus |
 | Screen Cleaning Mode | Ada, lewat ikon kuas di panel menu bar |
 | Email Cleanup, Browser Care | Belum |

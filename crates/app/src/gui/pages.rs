@@ -40,7 +40,7 @@ fn group(ui: &mut Ui, env: &Env, g: &mut Group, gi: usize, biggest: u64, except:
                 }
             }
             ui.label(RichText::new(&g.title).size(15.0).bold());
-            if g.safety == Safety::Review {
+            if g.safety == Safety::Review && g.removal != Removal::Offload {
                 badge(ui, t("perlu ditinjau", "needs review"), WARN);
             }
         }, |ui| {

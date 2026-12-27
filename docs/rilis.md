@@ -4,19 +4,14 @@
 
 Ini versi awal. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya cadangan. Temukan masalah? [Laporkan di sini](https://github.com/ptkrisnaanggara/Sapu/issues).
 
-**Yang baru di 0.2.0**
-- **Riwayat dan kembalikan:** lihat semua yang pernah dibuang, lalu kembalikan dengan satu klik selama masih ada di Tempat Sampah.
-- **Pengecualian:** daftarkan berkas, folder, atau aplikasi yang tidak boleh disentuh Sapu.
-- **Proyek lama:** temukan `node_modules`, `target`, `build`, dan sejenisnya di proyek yang sudah sebulan lebih tidak diubah.
-- **Pemindaian terjadwal:** harian, mingguan, atau bulanan. Sapu hanya memberi tahu, tidak menghapus. Nyalakan di Pengaturan.
-- **Versi baru:** Sapu memberi tahu bila ada versi yang lebih baru. Ini bertanya ke GitHub sekali sehari dan bisa dimatikan di Pengaturan.
-- **Bebaskan RAM:** panel menu bar menampilkan tahap, lama proses, dan RAM kosong yang bertambah.
-- Pembaruan lewat Homebrew, serta jejak privasi Edge, Brave, dan Arc.
+**Yang baru di 0.3.0**
+- **Perbarui dari dalam Sapu:** mulai versi ini, versi berikutnya bisa dipasang dengan satu klik di Pengaturan. Unduhannya diperiksa tanda tangannya dulu. Untuk naik ke 0.3.0 sendiri, pakai pemasang ini sekali lagi.
+- **Riwayat ruang:** grafik ruang kosong per hari dan folder mana yang membesar, di halaman Peta Disk. Pengukuran harian butuh izin Full Disk Access dan bisa dimatikan di Pengaturan.
+- **Lepas berkas iCloud:** hapus salinan lokal berkas yang sudah selesai diunggah. Berkasnya tetap ada di iCloud dan diunduh lagi saat dibuka.
 
-**Diperbaiki**
-- Bila aplikasi gagal dihapus, pengaturan dan datanya sekarang tetap di tempatnya. Sebelumnya berkas itu tetap ikut masuk Tempat Sampah.
-- Aplikasi milik sistem, seperti yang dipasang lewat pemasang `.pkg`, kini dapat dihapus. macOS akan meminta kata sandi admin.
-- Kecepatan jaringan tidak lagi terhitung dua kali saat memakai VPN.
+**Perlu diketahui**
+- Setelah memperbarui, izin Full Disk Access perlu diberikan lagi: hapus Sapu dari daftarnya, lalu tambahkan kembali.
+- Pelepasan berkas iCloud belum diuji dengan akun iCloud sungguhan. Coba dulu dengan satu berkas.
 
 ---
 **Download `Sapu-macos.pkg`** below and open it. The installer puts Sapu in your Applications folder. Runs on Apple Silicon and Intel, macOS 11 or later.
@@ -25,16 +20,11 @@ Ini versi awal. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya c
 
 This is an early version. Review the files before removing anything, and keep a backup.
 
-**New in 0.2.0**
-- **History and put back:** see everything that was removed, and restore it with one click while it is still in the Trash.
-- **Exceptions:** list the files, folders, or apps Sapu must never touch.
-- **Old projects:** find `node_modules`, `target`, `build`, and the like in projects unchanged for over a month.
-- **Scheduled scan:** daily, weekly, or monthly. Sapu only tells you, it removes nothing. Turn it on in Settings.
-- **New versions:** Sapu tells you when there is a newer one. This asks GitHub once a day, and you can turn it off in Settings.
-- **Free up RAM:** the menu bar panel shows the stage, the time taken, and how much more RAM is free.
-- Updates through Homebrew, and privacy traces of Edge, Brave, and Arc.
+**New in 0.3.0**
+- **Update from within Sapu:** from this version on, the next one can be installed with one click in Settings. The signature of the download is checked first. To get 0.3.0 itself, use this installer once more.
+- **Space history:** a chart of free space per day and which folders grew, on the Disk Map page. Daily measuring needs Full Disk Access and can be turned off in Settings.
+- **Take iCloud files off your Mac:** remove the local copy of files that are fully uploaded. They stay in iCloud and are downloaded again when opened.
 
-**Fixed**
-- If an app cannot be uninstalled, its settings and data now stay where they are. Before, those files went to the Trash anyway.
-- Apps that belong to the system, such as those installed from a `.pkg`, can now be uninstalled. macOS asks for the admin password.
-- Network speed is no longer counted twice while using a VPN.
+**Good to know**
+- After an update, Full Disk Access has to be given again: take Sapu off the list, then add it back.
+- Taking iCloud files off the Mac has not been tested with a real iCloud account yet. Try it with a single file first.

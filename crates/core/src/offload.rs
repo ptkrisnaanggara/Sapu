@@ -1,12 +1,10 @@
 //! Frees space taken by files that are safely in iCloud: the copy on this Mac goes, the file stays. macOS does
 //! the work and refuses when something was not uploaded yet, but that is checked here as well.
 
-use crate::fsutil::{age, allocated, is_package, is_placeholder, name, user_files};
+use crate::fsutil::{allocated, days, is_package, is_placeholder, name, user_files};
 use crate::lang::t;
 use crate::{Env, Group, Progress, Removal, Safety};
-use std::fs::Metadata;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 const DRIVE: &str = "Mobile Documents/com~apple~CloudDocs";
 /// Smaller files are not worth waiting for later.
@@ -18,17 +16,11 @@ fn roots(env: &Env) -> Vec<PathBuf> {
     vec![env.lib(DRIVE), env.home.join("Desktop"), env.home.join("Documents")]
 }
 
-/// Days since the file was last opened or changed.
-fn idle(m: &Metadata) -> u64 {
-    let opened = m.accessed().ok().and_then(|t| SystemTime::now().duration_since(t).ok()).unwrap_or_default();
-    age(m).min(opened).as_secs() / 86_400
-}
-
 /// Files that could be fetched again at any time. Nothing is preselected: opening them later needs the internet.
 pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
     p.set_stage(t("Mencari berkas yang sudah ada di iCloud", "Looking for files that are already in iCloud"));
-    let mut old = Group::new(t("Tidak dibuka tiga bulan lebih", "Not opened for over three months"), t("Pilihan paling aman untuk dilepas dari Mac ini.", "The best ones to take off this Mac."), Safety::Review);
-    let mut rest = Group::new(t("Dibuka belum lama ini", "Opened recently"), t("Akan diunduh lagi saat Anda membukanya.", "Downloaded again when you open them."), Safety::Review);
+    let mut old = Group::new(t("Tidak diubah tiga bulan lebih", "Unchanged for over three months"), t("Biasanya paling jarang dibutuhkan.", "Usually the ones you need least."), Safety::Review);
+    let mut rest = Group::new(t("Diubah belum lama ini", "Changed recently"), t("Mungkin masih Anda kerjakan.", "You may still be working on these."), Safety::Review);
     let mut seen = std::collections::HashSet::new();
     for root in roots(env) {
         // iCloud Drive holds links to Desktop and Documents, which are not followed.
@@ -38,9 +30,12 @@ pub fn scan(env: &Env, p: &Progress) -> Vec<Group> {
         }
         user_files(&root, p, &mut |path, m| {
             if allocated(&m) >= WORTH && uploaded(env, &path).is_ok() && seen.insert(path.clone()) {
-                let days = idle(&m);
-                let g = if days >= IDLE_DAYS { &mut old } else { &mut rest };
-                g.push(path, allocated(&m), "");
+                // When it was last opened would say more, but backups and virus scanners open files too.
+                let g = if days(&m) >= IDLE_DAYS { &mut old } else { &mut rest };
+                // The folder has a name nobody knows; the Finder calls it iCloud Drive.
+                let place = path.strip_prefix(&root).ok().and_then(Path::parent).filter(|_| root.ends_with("com~apple~CloudDocs"))
+                    .map(|d| Path::new("iCloud Drive").join(d).display().to_string().trim_end_matches('/').to_owned()).unwrap_or_default();
+                g.push(path, allocated(&m), place);
             }
         });
     }

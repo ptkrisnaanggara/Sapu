@@ -110,7 +110,8 @@ pub fn growth(old: &Sizes, new: &Sizes) -> Vec<Growth> {
         size.saturating_sub(old.folders.get(path).copied().unwrap_or(old.floor))
     };
     let all: BTreeMap<&str, u64> = new.folders.iter().map(|(p, s)| (p.as_str(), grew(p, *s))).filter(|x| x.1 >= GREW).collect();
-    let parent = |p: &str| Path::new(p).parent().and_then(Path::to_str).map(str::to_owned);
+    // The folder in between may have grown too little, because something else in it shrank.
+    let around = |p: &str| Path::new(p).ancestors().skip(1).filter_map(Path::to_str).find(|d| all.contains_key(d)).map(str::to_owned);
     fn visit<'a>(p: &'a str, all: &BTreeMap<&'a str, u64>, children: &BTreeMap<String, Vec<&'a str>>, out: &mut Vec<&'a str>) {
         let inside = children.get(p).map(Vec::as_slice).unwrap_or_default();
         // Naming the folders inside only helps if they explain most of it.
@@ -122,7 +123,7 @@ pub fn growth(old: &Sizes, new: &Sizes) -> Vec<Growth> {
     }
     let (mut children, mut tops) = (BTreeMap::<String, Vec<&str>>::new(), vec![]);
     for p in all.keys() {
-        match parent(p).filter(|d| all.contains_key(d.as_str())) {
+        match around(p) {
             Some(d) => children.entry(d).or_default().push(p),
             None => tops.push(*p),
         }

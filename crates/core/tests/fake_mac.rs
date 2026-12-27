@@ -795,6 +795,10 @@ fn growth_names_the_folder_responsible_once() {
     // `Banyak` grew in many small places, so it is named itself; `Movies` shrank.
     assert_eq!(g, [("/h/Library/Caches/x".to_owned(), 3_850), ("/h/Banyak".to_owned(), 3_000), ("/h/Baru".to_owned(), 2_000)]);
     assert!(trend::growth(&new, &new).is_empty());
+    // The folder between them shrank elsewhere, which must not make one growth count twice.
+    let old = sizes(1, &[("/h", 10_000), ("/h/Library", 5_000), ("/h/Library/a", 1_000), ("/h/Library/b", 3_000)]);
+    let new = sizes(8, &[("/h", 12_000), ("/h/Library", 5_000), ("/h/Library/a", 3_000), ("/h/Library/b", 1_000)]);
+    assert_eq!(trend::growth(&old, &new).iter().map(|g| g.path.as_str()).collect::<Vec<_>>(), ["/h/Library/a"]);
 }
 
 #[test]
