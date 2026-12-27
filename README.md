@@ -20,6 +20,8 @@ tetapi proyek ini mandiri dan tidak berafiliasi dengan MacPaw.
 | ![Aplikasi](docs/img/0.2.0/aplikasi.jpg) | ![Perlindungan](docs/img/0.2.0/perlindungan.jpg) |
 | **Riwayat dan pengembalian** | **Proyek lama** |
 | ![Riwayat](docs/img/0.2.0/riwayat.jpg) | ![Proyek lama](docs/img/0.2.0/proyek.jpg) |
+| **Riwayat ruang** | **Berkas iCloud** |
+| ![Riwayat ruang](docs/img/0.3.0/riwayat-ruang.jpg) | ![Berkas iCloud yang bisa dilepas](docs/img/0.3.0/cloud.jpg) |
 
 ![Panel menu bar dengan rincian memori](docs/img/0.2.0/menu.jpg)
 
