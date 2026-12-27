@@ -49,7 +49,7 @@ fn visit(path: PathBuf, m: &fs::Metadata, devs: &[u64], p: &Progress) -> Node {
         node.size = allocated(m) / m.nlink().max(1);
         return node;
     }
-    if !devs.contains(&m.dev()) || (devs.len() > 1 && node.path == Path::new(DATA_VOLUME)) || p.cancelled() {
+    if !devs.contains(&m.dev()) || (devs.len() > 1 && node.path == Path::new(DATA_VOLUME)) || fsutil::is_remote_dir(m) || p.cancelled() {
         return node;
     }
     match fs::read_dir(&node.path) {

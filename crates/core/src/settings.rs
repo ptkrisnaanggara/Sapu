@@ -19,11 +19,16 @@ pub struct Settings {
     pub last_check: u64,
     /// Newest version the user was notified of.
     pub announced: String,
+    /// Measure the largest folders once a day, to tell later which ones grew.
+    pub measure: bool,
+    pub last_measure: u64,
+    /// The Sapu that ran last, to notice an update.
+    pub version: String,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { scan_every: 0, last_scan: 0, check_updates: true, last_check: 0, announced: String::new() }
+        Settings { scan_every: 0, last_scan: 0, check_updates: true, last_check: 0, announced: String::new(), measure: true, last_measure: 0, version: String::new() }
     }
 }
 
@@ -38,6 +43,10 @@ impl Settings {
 
     pub fn scan_due(&self, now: u64) -> bool {
         self.scan_every > 0 && overdue(self.last_scan, self.scan_every * DAY, now)
+    }
+
+    pub fn measure_due(&self, now: u64) -> bool {
+        self.measure && overdue(self.last_measure, DAY, now)
     }
 
     pub fn check_due(&self, now: u64) -> bool {

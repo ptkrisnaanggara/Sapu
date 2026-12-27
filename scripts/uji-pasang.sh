@@ -67,6 +67,7 @@ kosong=$(tinta)
 sudo installer -pkg dist/Sapu-macos.pkg -target /
 codesign --verify --strict /Applications/Sapu.app
 tunggu "pemasang membuka Sapu" jalan ya
+[ "$(stat -f %Su /Applications/Sapu.app/Contents/MacOS/Sapu)" = "$(id -un)" ] || { echo "::error::Sapu bukan milik pengguna, jadi tidak bisa memperbarui dirinya"; exit 1; }
 tunggu "jendela tampil setelah dipasang" "$alat/jendela" 1
 tunggu "buka saat login aktif sejak awal" login on
 sleep 3; screencapture -x "$foto/pasang-1-dibuka.png"
@@ -118,6 +119,13 @@ $sapu exclude remove "$HOME/Library/Caches/id.uji.jaga"
 $sapu exclude remove "$aksen$(printf 'a\314\201')"
 [ -z "$($sapu exclude | grep id.uji)" ] || { echo "::error::pengecualian tidak terhapus"; exit 1; }
 rm -r "$uji" "$HOME/Library/Caches/id.uji.jaga" "$aksen$(printf 'a\314\201')"
+# Without an iCloud account nothing qualifies, and ordinary files must be refused.
+$sapu offload
+echo penting > "$HOME/Documents/uji-lepas.txt"
+if $sapu offload "$HOME/Documents/uji-lepas.txt"; then echo "::error::berkas di luar iCloud diterima"; exit 1; fi
+[ "$(cat "$HOME/Documents/uji-lepas.txt")" = penting ]; rm "$HOME/Documents/uji-lepas.txt"
+time $sapu growth --measure
+$sapu self-update || true
 # Depends on Homebrew's servers, so the answer is shown rather than judged.
 $sapu updates | tail -5 || true
 

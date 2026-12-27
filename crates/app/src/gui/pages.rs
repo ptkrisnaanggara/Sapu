@@ -191,6 +191,7 @@ impl Sapu {
                     View::Protection => tabs(ui, &mut self.protection, &[(ProtectionTab::Threats, about(Module::Threats).0), (ProtectionTab::Privacy, about(Module::Privacy).0), (ProtectionTab::Permissions, t("Izin aplikasi", "App permissions"))]),
                     View::Apps => tabs(ui, &mut self.apps_tab, &[(AppsTab::Uninstall, t("Hapus aplikasi", "Uninstall")), (AppsTab::Updates, t("Pembaruan", "Updates")), (AppsTab::Leftovers, about(Module::Leftovers).0)]),
                     View::Clutter => tabs(ui, &mut self.clutter, &named(&[Module::Large, Module::Duplicates, Module::Similar, Module::Downloads, Module::Projects])),
+                    View::Lens => tabs(ui, &mut self.lens_tab, &[(LensTab::Map, View::Lens.name()), (LensTab::Trend, t("Riwayat ruang", "Space history"))]),
                     View::Settings => tabs(ui, &mut self.settings_tab, &[(settings::Tab::General, t("Umum", "General")), (settings::Tab::Exceptions, t("Pengecualian", "Exceptions")), (settings::Tab::History, t("Riwayat", "History"))]),
                     View::About => tabs(ui, &mut self.about_tab, &[(AboutTab::Sapu, t("Tentang", "About")), (AboutTab::Terms, t("Ketentuan", "Terms")), (AboutTab::Privacy, t("Privasi", "Privacy")), (AboutTab::Licenses, t("Lisensi", "Licenses"))]),
                     v => { ui.label(RichText::new(v.name()).size(16.0).bold()); }
@@ -805,14 +806,29 @@ impl Sapu {
     }
 
     pub(super) fn cloud(&mut self, ui: &mut Ui) {
-        self.offer(if self.cloud.is_none() { t("Pindai", "Scan") } else { t("Ulangi", "Repeat") }, String::new(), Act::Cloud, true);
+        if self.offload.is_empty() {
+            self.offer(if self.cloud.is_none() { t("Pindai", "Scan") } else { t("Ulangi", "Repeat") }, String::new(), Act::Cloud, true);
+        } else {
+            self.tools.push((t("Pindai ulang", "Scan again"), Act::Cloud));
+            let bytes: u64 = self.offload.iter().map(Group::selected).sum();
+            self.offer(t("Lepas", "Take off"), human(bytes), Act::Confirm(Target::Cloud), bytes > 0);
+        }
         let accounts = match &self.cloud {
-            None => return hero(ui, View::Cloud, Object::Cloud, "Cloud", t("Lihat ruang yang dipakai iCloud Drive, Google Drive, OneDrive, dan Dropbox di Mac ini.", "See how much space iCloud Drive, Google Drive, OneDrive and Dropbox use on this Mac."), None),
+            None => return hero(ui, View::Cloud, Object::Cloud, "Cloud", t("Lihat ruang yang dipakai iCloud Drive, Google Drive, OneDrive, dan Dropbox di Mac ini, lalu lepas berkas yang sudah aman di iCloud.", "See how much space iCloud Drive, Google Drive, OneDrive and Dropbox use on this Mac, and take files off it that are safe in iCloud."), None),
             Some(v) if v.is_empty() => return hero(ui, View::Cloud, Object::Cloud, t("Tidak ada folder cloud", "No cloud folders"), t("Tidak ditemukan folder layanan cloud di Mac ini.", "No cloud service folders were found on this Mac."), None),
             Some(v) => v,
         };
         let parts: Vec<u64> = accounts.iter().map(|a| a.tree.size).collect();
-        summary(ui, View::Cloud, Object::Cloud, &human(parts.iter().sum()), t("Hanya baca: menghapus dari folder ini juga menghapus berkas di cloud.", "Read only: deleting from these folders also deletes the files in the cloud."), |ui| look::share_bar(ui, &parts, 9.0));
+        summary(ui, View::Cloud, Object::Cloud, &human(parts.iter().sum()), t("Ruang yang dipakai folder cloud di Mac ini.", "Space used by cloud folders on this Mac."), |ui| look::share_bar(ui, &parts, 9.0));
+        let mut except = None;
+        if !self.offload.is_empty() {
+            ui.label(RichText::new(t("Bisa dilepas dari Mac ini", "Can be taken off this Mac")).size(17.0).bold());
+            ui.label(muted(t("Berkasnya tetap ada di iCloud dan tetap terlihat di Finder. macOS mengunduhnya lagi saat dibuka, jadi Anda perlu internet.", "The files stay in iCloud and in the Finder. macOS downloads them again when you open them, so you need the internet.")));
+            except = group_list(ui, &self.env, &mut self.offload);
+            ui.add_space(4.0);
+            ui.label(RichText::new(t("Isi folder cloud", "What is in the cloud folders")).size(17.0).bold());
+        }
+        ui.label(muted(t("Daftar di bawah hanya untuk dilihat: menghapus dari folder ini juga menghapus berkas di cloud.", "The list below is only for viewing: deleting from these folders also deletes the files in the cloud.")));
         for (n, a) in accounts.iter().enumerate() {
             card(ui, |ui| {
                 row(ui, |ui| {
@@ -826,6 +842,9 @@ impl Sapu {
                     look::bar(ui, percent(c.size, a.tree.size), HUES[n % HUES.len()], 3.0);
                 }
             });
+        }
+        if let Some(path) = except {
+            self.except(&path, true);
         }
     }
 
@@ -987,7 +1006,8 @@ impl Sapu {
     pub(super) fn confirm(&mut self, ctx: &egui::Context) {
         let Some(target) = self.confirm.clone() else { return };
         let groups = self.targeted(&target);
-        let permanent = groups.iter().any(|g| g.removal != Removal::Trash && g.items.iter().any(|i| i.selected));
+        let cloud = target == Target::Cloud;
+        let permanent = !cloud && groups.iter().any(|g| g.removal != Removal::Trash && g.items.iter().any(|i| i.selected));
         let n = groups.iter().flat_map(|g| &g.items).filter(|i| i.selected).count();
         let bytes: u64 = groups.iter().map(Group::selected).sum();
         let (mut yes, mut no) = (false, false);
@@ -997,9 +1017,9 @@ impl Sapu {
             ui.set_width(420.0);
             let (art, _) = ui.allocate_exact_size(vec2(420.0, 116.0), Sense::hover());
             look::glow(ui.painter(), art.center(), 80.0, self.view.skin().accent.gamma_multiply(0.7));
-            motion::object(ui, self.view, Object::Bin, Rect::from_center_size(art.center(), Vec2::splat(136.0)));
+            motion::object(ui, self.view, if cloud { Object::Cloud } else { Object::Bin }, Rect::from_center_size(art.center(), Vec2::splat(136.0)));
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(if permanent { t("Hapus permanen?", "Delete permanently?") } else { t("Pindahkan ke Tempat Sampah?", "Move to the Trash?") }).size(20.0).bold());
+                ui.label(RichText::new(if cloud { t("Lepas dari Mac ini?", "Take off this Mac?") } else if permanent { t("Hapus permanen?", "Delete permanently?") } else { t("Pindahkan ke Tempat Sampah?", "Move to the Trash?") }).size(20.0).bold());
                 ui.label(format!("{}, {}", count(n), human(bytes)));
             });
             ui.add_space(4.0);
@@ -1007,14 +1027,16 @@ impl Sapu {
                 row(ui, |ui| { ui.label(muted(&g.title)); }, |ui| { ui.label(human(g.selected())); });
             }
             ui.add_space(4.0);
-            ui.vertical_centered(|ui| ui.label(if permanent {
+            ui.vertical_centered(|ui| ui.label(if cloud {
+                muted(t("Berkasnya tetap ada di iCloud dan diunduh lagi saat dibuka.", "The files stay in iCloud and are downloaded again when opened."))
+            } else if permanent {
                 RichText::new(t("Tindakan ini tidak dapat dibatalkan.", "This cannot be undone.")).color(BAD)
             } else {
                 muted(t("Anda masih bisa mengembalikannya dari Tempat Sampah.", "You can still put them back from the Trash."))
             }));
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                yes = primary(ui, true, if permanent { t("Hapus permanen", "Delete permanently") } else { t("Pindahkan", "Move") });
+                yes = primary(ui, true, if cloud { t("Lepas", "Take off") } else if permanent { t("Hapus permanen", "Delete permanently") } else { t("Pindahkan", "Move") });
                 no = ui.button(t("Batal", "Cancel")).clicked();
             });
         });

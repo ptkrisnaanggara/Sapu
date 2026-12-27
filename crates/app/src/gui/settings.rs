@@ -11,7 +11,7 @@ const WORTH_TELLING: u64 = 50_000_000;
 /// Logging in is busy enough without Sapu joining in.
 const HEAD_START: Duration = Duration::from_secs(60);
 
-fn ago(when: u64) -> String {
+pub(super) fn ago(when: u64) -> String {
     let s = sapu_core::settings::now().saturating_sub(when);
     match s {
         0..=59 => t("Baru saja", "Just now").into(),
@@ -82,6 +82,8 @@ impl Sapu {
         }
         line(ui, t("Beri tahu bila ada versi baru", "Tell me about new versions"), t("Bertanya ke GitHub sekali sehari. Tidak ada data Anda yang dikirim.", "Asks GitHub once a day. None of your data is sent."),
             |ui| menu::switch(ui, &mut s.check_updates, t("Beri tahu bila ada versi baru", "Tell me about new versions")));
+        line(ui, t("Catat pertumbuhan folder", "Keep track of folder growth"), t("Mengukur folder besar sekali sehari untuk Riwayat ruang. Hanya disimpan di Mac ini.", "Measures large folders once a day for the Space history. Only kept on this Mac."),
+            |ui| menu::switch(ui, &mut s.measure, t("Catat pertumbuhan folder", "Keep track of folder growth")));
         self.store(s);
 
         let (mut check, idle) = (false, self.job.is_none());
@@ -100,14 +102,27 @@ impl Sapu {
     }
 
     pub(super) fn new_version(&mut self, ui: &mut Ui, v: &str) {
-        line(ui, &tf!("Sapu {v} sudah tersedia", "Sapu {v} is available"), &tf!("Anda memakai versi {}. Unduh pemasangnya dari GitHub.", "You have version {}. Download the installer from GitHub.", env!("CARGO_PKG_VERSION")), |ui| {
-            if primary(ui, true, t("Unduh", "Download")) {
+        let (mut install, idle) = (false, self.job.is_none());
+        line(ui, &tf!("Sapu {v} sudah tersedia", "Sapu {v} is available"), &tf!("Anda memakai versi {}. Sapu akan terbuka lagi setelah dipasang.", "You have version {}. Sapu opens again once it is installed.", env!("CARGO_PKG_VERSION")), |ui| {
+            install = primary(ui, idle, t("Perbarui", "Update"));
+            // The way out if replacing the app does not work here.
+            if ui.button(t("Lihat di GitHub", "See on GitHub")).clicked() {
                 crate::about::open(release::LATEST);
             }
         });
+        if install {
+            self.cue(Cue::Press);
+            let v = v.to_owned();
+            self.start(move |env, p, tx| {
+                let _ = tx.send(match release::upgrade(env, &v, p) {
+                    Ok(app) => Msg::Replaced(app),
+                    Err(e) => Msg::Notice(Err(tf!("Sapu tidak diperbarui: {e}", "Sapu was not updated: {e}"))),
+                });
+            });
+        }
     }
 
-    fn store(&mut self, s: sapu_core::settings::Settings) {
+    pub(super) fn store(&mut self, s: sapu_core::settings::Settings) {
         if s != self.settings {
             if let Err(e) = s.save(&self.env) {
                 self.notice = Some(Err(tf!("Pilihan ini tidak bisa disimpan: {e}", "This choice could not be saved: {e}")));
@@ -171,6 +186,7 @@ impl Sapu {
                         }
                     }
                     let env = &self.env;
+                    env.rules.filter(env, &mut self.offload);
                     self.lens_picked.retain(|p, _| !env.rules.keeps(env, p));
                     self.notice = Some(Ok(tf!("{name} tidak akan disentuh lagi. Atur di Pengaturan › Pengecualian.", "{name} will not be touched again. Change this in Settings › Exceptions.")));
                 } else {
@@ -268,7 +284,19 @@ impl Sapu {
         if self.tour.is_some() || self.started.elapsed() < HEAD_START {
             return;
         }
+        self.note_space(now);
         let tx = self.tx.clone();
+        // Measuring reads the whole disk, which can wait for the charger. Without permission it would only make
+        // macOS ask about one folder after another.
+        let on_battery = self.stat.as_ref().and_then(|s| s.battery.as_ref()).is_some_and(|b| !b.charging);
+        if self.settings.measure_due(now) && !self.measuring && self.job.is_none() && !on_battery && self.access != Access::Missing {
+            self.measuring = true;
+            let (tx, env) = (tx.clone(), self.env.clone());
+            std::thread::spawn(move || {
+                sapu_core::trend::yield_to_others();
+                let _ = tx.send(Msg::Measured(sapu_core::trend::measure(&env, true, &Progress::default()), false));
+            });
+        }
         if self.settings.check_due(now) && self.env.is_real() {
             self.store(sapu_core::settings::Settings { last_check: now, ..self.settings.clone() });
             std::thread::spawn(move || { let _ = tx.send(Msg::Latest(release::latest(), false)); });
@@ -286,7 +314,7 @@ impl Sapu {
         match r {
             Ok(v) if apps::newer(&v, env!("CARGO_PKG_VERSION")) => {
                 if !asked && self.settings.announced != v {
-                    let text = tf!("Sapu {v} sudah tersedia. Buka Sapu untuk mengunduhnya.", "Sapu {v} is available. Open Sapu to download it.");
+                    let text = tf!("Sapu {v} sudah tersedia. Buka Sapu untuk memasangnya.", "Sapu {v} is available. Open Sapu to install it.");
                     std::thread::spawn(move || monitor::notify(&text));
                     self.store(sapu_core::settings::Settings { announced: v.clone(), ..self.settings.clone() });
                 }

@@ -47,6 +47,18 @@ pub enum Command {
     },
     /// Isi folder diurutkan menurut ukuran
     Lens { path: Option<PathBuf> },
+    /// Folder yang membesar menurut catatan. Dengan --measure mengukur sekarang tanpa menyimpannya
+    Growth {
+        #[arg(long)]
+        measure: bool,
+    },
+    /// Berkas iCloud yang bisa dilepas dari Mac ini, atau melepas satu berkas
+    Offload { file: Option<PathBuf> },
+    /// Memeriksa versi baru Sapu. Dengan --yes langsung memasangnya
+    SelfUpdate {
+        #[arg(long)]
+        yes: bool,
+    },
     /// Kondisi sistem saat ini
     Status {
         #[arg(long)]
@@ -138,6 +150,9 @@ pub fn parse() -> Args {
             ("updates", "Check for updates (contacts the developers' servers)"),
             ("update", "Install the update of one app. Without --yes only shows the plan"),
             ("lens", "Contents of a folder by size"),
+            ("growth", "Folders that grew, going by the records. With --measure measures now without saving"),
+            ("offload", "iCloud files that can be taken off this Mac, or take off one file"),
+            ("self-update", "Look for a new Sapu. With --yes installs it"),
             ("status", "Current state of the system"),
             ("maintain", "List maintenance tasks, or run one"),
             ("history", "What was removed, and whether it can still be put back"),
@@ -250,6 +265,41 @@ pub fn run(env: Env, c: Command) -> Result<(), String> {
             println!("{:>9}  {}", human(tree.size), env.pretty(&tree.path));
             for c in tree.children.iter().take(30) {
                 println!("{:>9}  {}{}", human(c.size), c.name, if c.is_dir { "/" } else { "" });
+            }
+        }
+        Command::Growth { measure } => {
+            let mut trend = trend::Trend::load(&env);
+            if measure {
+                let full = access::full_disk(&env) != access::Access::Missing;
+                let sizes = trend::measure(&env, full, &p).ok_or(t("dibatalkan", "cancelled"))?;
+                let mut top: Vec<_> = sizes.folders.iter().collect();
+                top.sort_by_key(|f| std::cmp::Reverse(f.1));
+                for (path, size) in top.into_iter().take(15) {
+                    println!("{:>9}  {}", human(*size), env.pretty(path.as_ref()));
+                }
+                trend.add_sizes(sizes);
+            }
+            match trend.compare(7) {
+                None => println!("{}", t("Belum ada pengukuran dari hari lain untuk dibandingkan.", "There is no measurement from another day to compare with.")),
+                Some((old, new)) => for g in trend::growth(old, new) {
+                    println!("+{:>9}  {}", human(g.grew), env.pretty(g.path.as_ref()));
+                },
+            }
+        }
+        Command::Offload { file: None } => print(&env, &offload::scan(&env, &p)),
+        Command::Offload { file: Some(f) } => {
+            offload::evict(&env, &std::path::absolute(f).map_err(|e| e.to_string())?)?;
+            println!("{}", t("Dilepas dari Mac ini. Berkasnya tetap ada di iCloud.", "Taken off this Mac. The file is still in iCloud."));
+        }
+        Command::SelfUpdate { yes } => {
+            let (latest, own) = (release::latest()?, env!("CARGO_PKG_VERSION"));
+            if !apps::newer(&latest, own) {
+                println!("{}", tf!("Sapu {own} sudah versi terbaru.", "Sapu {own} is up to date."));
+            } else if yes {
+                let app = release::upgrade(&env, &latest, &p)?;
+                println!("{}", tf!("Sapu {latest} terpasang di {}.", "Sapu {latest} is installed at {}.", app.display()));
+            } else {
+                println!("{}", tf!("Sapu {own} → {latest}. Tambahkan --yes untuk memasang.", "Sapu {own} → {latest}. Add --yes to install."));
             }
         }
         Command::History => {

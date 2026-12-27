@@ -94,6 +94,15 @@ pub fn build(root: &Path) {
     write("Pictures/Photos Library.photoslibrary/originals/laporan.pdf", &photo);
     write("Library/CloudStorage/GoogleDrive-demo@contoh.id/kerja.key", &blob(26, 2000));
 
+    // iCloud: two files not opened for long, one in use, and one that is no longer on this Mac.
+    let drive = "Library/Mobile Documents/com~apple~CloudDocs";
+    for (name, kb, days) in [("Video/pernikahan.mov", 42_000, 400), ("Arsip/pindaian-2023.zip", 18_000, 210), ("Kerja/presentasi.mov", 9_000, 3)] {
+        let f = write(&format!("{drive}/{name}"), &blob(27, kb));
+        let t = SystemTime::now() - Duration::from_secs(days * 86_400);
+        fs::File::options().write(true).open(f).unwrap().set_times(fs::FileTimes::new().set_accessed(t).set_modified(t)).unwrap();
+    }
+    fs::File::create(home.join(drive).join("Video/di-cloud-saja.mov")).unwrap().set_len(700_000_000).unwrap();
+
     write("Library/Application Support/BraveSoftware/Brave-Browser/Default/History", &blob(40, 400));
     write("Library/Application Support/Microsoft Edge/Profile 1/Network/Cookies", &blob(41, 90));
 
@@ -113,6 +122,21 @@ pub fn build(root: &Path) {
     let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&bin).unwrap());
     let yesterday = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs() - 93_000;
     write("Library/Logs/Sapu/history.log", format!("{0}\tTrash\t{1}/Movies/lama.mov\t4505600\t{inode}\t{2}\n{0}\tTrash\t{1}/Downloads/dibuang.zip\t2100000\t1\t{1}/.Trash/dibuang.zip\n", yesterday, home.display(), bin.display()).as_bytes());
+
+    // Free space over the last six weeks, and folders measured a month ago, last week and today.
+    let now = yesterday + 93_000;
+    let space: Vec<String> = (0..=42u64).map(|i| {
+        let age = 42 - i;
+        // A slow decline, one big clean three weeks ago, and a steep week at the end.
+        let gb = 268.0 - 0.9 * i as f64 + if i > 21 { 24.0 } else { 0.0 } - if age < 7 { (7 - age) as f64 * 2.8 } else { 0.0 } + (i as f64 * 1.7).sin() * 1.4;
+        format!(r#"{{"when":{},"free":{},"total":494380000000}}"#, now - age * 86_400, if age == 0 { 234_300_000_000 } else { (gb * 1e9) as u64 })
+    }).collect();
+    let sizes: Vec<String> = [(30u64, [61.0, 12.4, 3.1, 0.9, 88.0, 34.0]), (7, [66.2, 14.0, 3.3, 1.1, 91.0, 36.2]), (0, [79.5, 21.7, 4.6, 1.2, 111.4, 36.5])].iter().map(|(age, gb)| {
+        let folders: Vec<String> = ["Movies", "Library/Developer/Xcode/DerivedData", "Library/Caches/com.contoh.lukisan", "Downloads", "", "Library"].iter().zip(gb)
+            .map(|(p, gb)| format!("{:?}:{}", home.join(p).to_str().unwrap().trim_end_matches('/'), (gb * 1e9) as u64)).collect();
+        format!(r#"{{"when":{},"full":true,"floor":50000000,"folders":{{{}}}}}"#, now - age * 86_400, folders.join(","))
+    }).collect();
+    write("Library/Application Support/Sapu/ruang.json", format!(r#"{{"space":[{}],"sizes":[{}]}}"#, space.join(","), sizes.join(",")).as_bytes());
 
     // Two sizes of one picture, and an unrelated one.
     let pic = |name: &str, w: u32, flip: bool| {

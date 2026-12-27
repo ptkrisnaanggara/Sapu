@@ -27,6 +27,7 @@ mod menu;
 mod pages;
 mod settings;
 mod tour;
+mod trend;
 
 /// Its presence means sounds are off.
 const MUTE_FILE: &str = "Application Support/Sapu/senyap";
@@ -48,14 +49,16 @@ enum ProtectionTab { Threats, Privacy, Permissions }
 enum AboutTab { Sapu, Terms, Privacy, Licenses }
 #[derive(Clone, Copy, PartialEq)]
 enum AppsTab { Uninstall, Updates, Leftovers }
+#[derive(Clone, Copy, PartialEq)]
+enum LensTab { Map, Trend }
 
 /// What a pending removal applies to.
 #[derive(Clone, PartialEq)]
-enum Target { Modules(Vec<Module>), Plan, Lens }
+enum Target { Modules(Vec<Module>), Plan, Lens, Cloud }
 
 /// What the round button does.
 #[derive(Clone)]
-enum Act { Scan(Vec<Module>), Care, Confirm(Target), Cancel, Apps, LeavePlan, Updates, Home, Disk, ClearPicks, History, Cloud, Permissions }
+enum Act { Scan(Vec<Module>), Care, Confirm(Target), Cancel, Apps, LeavePlan, Updates, Home, Disk, ClearPicks, History, Cloud, Permissions, Measure }
 
 struct Cta { label: &'static str, sub: String, act: Act, enabled: bool }
 
@@ -85,7 +88,7 @@ enum Msg {
     Updates(Vec<Update>),
     Installed(Update, Result<String, String>),
     Lens(Option<Node>),
-    Cloud(Vec<Account>),
+    Cloud(Vec<Account>, Vec<Group>),
     Agents(Vec<Agent>),
     Permissions(Result<Vec<Permission>, String>),
     Notice(Result<String, String>),
@@ -99,6 +102,10 @@ enum Msg {
     Latest(Result<String, String>, bool),
     /// Found by a scheduled scan.
     Quiet(Vec<(Module, Vec<Group>)>),
+    /// Sizes of folders, and whether the user is waiting for them. `None` if it was cancelled.
+    Measured(Option<sapu_core::trend::Sizes>, bool),
+    /// The new Sapu is in place and waits for this one to quit.
+    Replaced(PathBuf),
     Done,
 }
 
@@ -115,6 +122,7 @@ struct Sapu {
     clutter: Module,
     protection: ProtectionTab,
     apps_tab: AppsTab,
+    lens_tab: LensTab,
     about_tab: AboutTab,
     job: Option<Arc<Progress>>,
     found: HashMap<Module, Vec<Group>>,
@@ -128,11 +136,20 @@ struct Sapu {
     /// Read again whenever something was removed or put back.
     history: Option<Vec<history::Batch>>,
     newest: Option<String>,
+    trend: sapu_core::trend::Trend,
+    /// Days the disk history looks back.
+    trend_days: u64,
+    /// When free space was last written down.
+    noted: Option<std::time::Instant>,
+    /// A measurement runs in the background.
+    measuring: bool,
     started: std::time::Instant,
     /// The notice tells of files that can be put back.
     undo: bool,
     lens: Option<Node>,
     lens_path: Vec<usize>,
+    /// Folder to open once the map is there.
+    lens_goal: Option<PathBuf>,
     /// Chosen in the disk map, with sizes. Survives moving between folders.
     lens_picked: BTreeMap<PathBuf, u64>,
     /// For the folder on screen: why each child cannot be removed, if so.
@@ -151,6 +168,8 @@ struct Sapu {
     preview: Option<Option<menu::Tab>>,
     quitting: bool,
     cloud: Option<Vec<Account>>,
+    /// Files whose copy on this Mac is not needed.
+    offload: Vec<Group>,
     agents: Option<Vec<Agent>>,
     permissions: Option<Result<Vec<Permission>, String>>,
     confirm: Option<Target>,
@@ -224,13 +243,26 @@ impl Sapu {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         let menu = Arc::new(std::sync::Mutex::new(menu::Menu::new(env.clone(), access, muted)));
+        let mut settings = sapu_core::settings::Settings::load(&env);
+        let mut notice = None;
+        if settings.version != env!("CARGO_PKG_VERSION") {
+            if !settings.version.is_empty() {
+                let done = tf!("Sapu diperbarui ke {}.", "Sapu was updated to {}.", env!("CARGO_PKG_VERSION"));
+                // macOS ties the permission to the exact program, since Sapu has no Apple certificate.
+                notice = Some(Ok(if access == Access::Missing { format!("{done} {}", t("Izin Full Disk Access perlu diberikan lagi: hapus Sapu dari daftarnya dengan tombol −, lalu tambahkan kembali.", "Full Disk Access has to be given again: take Sapu off the list with the − button, then add it back.")) } else { done }));
+            }
+            settings.version = env!("CARGO_PKG_VERSION").into();
+            // Failing only means that the notice shows once more.
+            let _ = settings.save(&env);
+        }
         Sapu {
-            brew: vec![], settings: sapu_core::settings::Settings::load(&env), settings_tab: settings::Tab::General, history: None, newest: None, started: std::time::Instant::now(), undo: false,
+            trend: sapu_core::trend::Trend::load(&env), trend_days: 7, noted: None, measuring: false, lens_tab: LensTab::Map, lens_goal: None, offload: vec![],
+            brew: vec![], settings, settings_tab: settings::Tab::General, history: None, newest: None, started: std::time::Instant::now(), undo: false,
             menu, sampler, lens_picked: BTreeMap::new(), lens_refusals: None, access, access_hidden: false, tray, alerts: Default::default(), hidden, window_hidden, preview: None, quitting: false,
             ctx, tx, rx, stats, stat: None, cpu_history: vec![], view: View::Care,
             cleanup: Module::Junk, clutter: Module::Large, protection: ProtectionTab::Threats, apps_tab: AppsTab::Uninstall, about_tab: AboutTab::Sapu,
             job: None, found: HashMap::new(), apps: None, filter: String::new(), plan: None, updates: None,
-            lens: None, lens_path: vec![], cloud: None, agents: None, permissions: None, confirm: None, notice: None, failures: vec![], cta: None, tools: vec![], icons: HashMap::new(),
+            lens: None, lens_path: vec![], cloud: None, agents: None, permissions: None, confirm: None, notice, failures: vec![], cta: None, tools: vec![], icons: HashMap::new(),
             tour: tour::Tour::requested(&env),
             motion: Motion::new(scene), player: Player::new(), muted, announce: false, env,
         }
@@ -332,15 +364,23 @@ impl Sapu {
                     self.lens_path.clear();
                     self.lens_picked.clear();
                     self.lens_refusals = None;
+                    if let (Some(goal), Some(root)) = (self.lens_goal.take(), &self.lens) {
+                        self.lens_path = lens::locate(root, &goal);
+                    }
                 }
-                Msg::Cloud(c) => self.cloud = Some(c),
+                Msg::Cloud(c, g) => (self.cloud, self.offload) = (Some(c), g),
+                Msg::Measured(s, asked) => self.measured(s, asked),
+                Msg::Replaced(app) => match release::reopen_after_quit(&app) {
+                    Ok(()) => self.quit(&self.ctx.clone()),
+                    Err(e) => self.notice = Some(Err(tf!("Versi baru sudah terpasang. Keluar dari Sapu, lalu buka lagi. ({e})", "The new version is installed. Quit Sapu and open it again. ({e})"))),
+                },
                 Msg::Agents(a) => self.agents = Some(a),
                 Msg::Permissions(p) => self.permissions = Some(p),
                 Msg::Notice(n) => self.notice = Some(n),
                 Msg::Cleaned(target, r) => {
-                    let how = if r.trashed { t("dipindahkan ke Tempat Sampah. Kosongkan untuk membebaskan ruang.", "moved to the Trash. Empty it to free up the space.") } else { t("dihapus permanen.", "permanently removed.") };
+                    let how = if target == Target::Cloud { t("dilepas dari Mac ini. Berkasnya tetap ada di iCloud.", "taken off this Mac. The files are still in iCloud.") } else if r.trashed { t("dipindahkan ke Tempat Sampah. Kosongkan untuk membebaskan ruang.", "moved to the Trash. Empty it to free up the space.") } else { t("dihapus permanen.", "permanently removed.") };
                     self.notice = Some(if r.removed == 0 {
-                        Err(t("Tidak ada item yang dihapus.", "Nothing was removed.").into())
+                        Err(if target == Target::Cloud { t("Tidak ada berkas yang dilepas.", "No files were taken off this Mac.") } else { t("Tidak ada item yang dihapus.", "Nothing was removed.") }.into())
                     } else {
                         Ok(if r.removed == 1 { format!("1 item ({}) {how}", human(r.bytes)) } else { tf!("{} item ({}) {how}", "{} items ({}) {how}", r.removed, human(r.bytes)) })
                     });
@@ -351,6 +391,10 @@ impl Sapu {
                         self.announce = false;
                     }
                     self.failures = r.failed;
+                    if target == Target::Cloud {
+                        self.offloaded();
+                        continue;
+                    }
                     // Drop what is gone; everything else stays reviewable.
                     let prune = |gs: &mut Vec<Group>| {
                         for g in gs.iter_mut() {
@@ -434,6 +478,7 @@ impl Sapu {
                 }
                 vec![g]
             }
+            Target::Cloud => self.offload.clone(),
             Target::Plan => self.plan.iter().flat_map(|p| p.1.clone()).collect(),
         }
     }
@@ -462,6 +507,7 @@ impl Sapu {
         lang::set_english(on);
         crate::language::remember(&self.env, on);
         self.found.clear();
+        (self.cloud, self.offload) = (None, vec![]);
         self.brew.clear();
         (self.plan, self.updates, self.agents, self.permissions) = (None, None, None, None);
         (self.notice, self.lens_refusals) = (None, None);
@@ -508,9 +554,16 @@ impl Sapu {
             Act::Cloud => self.start(|env, p, tx| {
                 let v = cloud::scan(env, p);
                 if !p.cancelled() {
-                    let _ = tx.send(Msg::Cloud(v));
+                    let files = offload::scan(env, p);
+                    if !p.cancelled() {
+                        let _ = tx.send(Msg::Cloud(v, files));
+                    }
                 }
             }),
+            Act::Measure => {
+                let full = self.access != Access::Missing;
+                self.start(move |env, p, tx| { let _ = tx.send(Msg::Measured(sapu_core::trend::measure(env, full, p), true)); });
+            }
             Act::Permissions => self.start(|env, _, tx| { let _ = tx.send(Msg::Permissions(protection::permissions(env))); }),
         }
     }
@@ -536,7 +589,7 @@ impl Sapu {
 
         // These pages stay readable during a job; the others show its progress.
         let job = self.job.clone().filter(|_| !matches!(view, View::Status | View::About));
-        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, self.about_tab as u8, self.settings_tab as u8, job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
+        let page = egui::Id::unique((view as u8, self.cleanup, self.clutter, self.protection as u8, self.apps_tab as u8, (self.about_tab as u8, self.settings_tab as u8, self.lens_tab as u8), job.is_some(), self.found.len(), self.plan.is_some(), &self.lens_path)).value();
         self.motion.frame(&ctx, view, page, job.is_some());
         let spin = job.is_some().then(|| Stage::get(&ctx).clock);
         egui::Panel::top("alat").exact_size(52.0).resizable(false).show_separator_line(false)
@@ -555,7 +608,7 @@ impl Sapu {
             } else {
                 page.add_space(14.0);
                 self.notice_bar(&mut page);
-                egui::ScrollArea::vertical().id_salt((view as u8, match view { View::About => self.about_tab as u8, View::Settings => self.settings_tab as u8, _ => 0 })).auto_shrink(false).show(&mut page, |ui| {
+                egui::ScrollArea::vertical().id_salt((view as u8, match view { View::About => self.about_tab as u8, View::Settings => self.settings_tab as u8, View::Lens => self.lens_tab as u8, _ => 0 })).auto_shrink(false).show(&mut page, |ui| {
                     // Room for card shadows, which the scroll area would cut off.
                     Frame::new().inner_margin(Margin { left: 6, right: 12, top: 2, bottom: 16 }).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 10.0;
@@ -566,6 +619,7 @@ impl Sapu {
                             View::Performance => self.performance(ui),
                             View::Apps => self.apps(ui),
                             View::Clutter => self.module(ui, self.clutter),
+                            View::Lens if self.lens_tab == LensTab::Trend => self.trend_page(ui),
                             View::Lens => self.lens(ui),
                             View::Cloud => self.cloud(ui),
                             View::Status => self.status(ui),

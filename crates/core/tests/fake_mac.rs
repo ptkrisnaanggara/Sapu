@@ -208,7 +208,7 @@ fn lens_sizes_add_up_and_cloud_is_found() {
     assert_eq!(t.size, t.children.iter().map(|c| c.size).sum::<u64>() + t.other.1);
     assert!(t.children.windows(2).all(|w| w[0].size >= w[1].size));
     let c = cloud::scan(&m.env, &m.p);
-    assert_eq!((c[0].provider, c[0].account.as_str()), ("Google Drive", "demo@contoh.id"));
+    assert_eq!((c[0].provider, c[1].provider, c[1].account.as_str()), ("iCloud Drive", "Google Drive", "demo@contoh.id"));
 }
 
 #[test]
@@ -743,4 +743,153 @@ fn schedules_survive_restarts_and_clock_changes() {
     assert!(!s.scan_due(1_000_000 + 6 * 86_400) && s.scan_due(1_000_000 + 7 * 86_400) && s.scan_due(5));
     fs::write(m.home("Library/Application Support/Sapu/setelan.json"), "{\"scan_every\":1, \"masa_depan\":true}").unwrap();
     assert_eq!(settings::Settings::load(&m.env).scan_every, 1);
+}
+
+#[test]
+fn files_leave_the_mac_but_stay_in_icloud() {
+    let m = mac();
+    let video = m.home("Library/Mobile Documents/com~apple~CloudDocs/Video/pernikahan.mov");
+    let mut gs = offload::scan(&m.env, &m.p);
+    assert_eq!(labels(&gs), ["pernikahan.mov", "pindaian-2023.zip", "presentasi.mov"], "yang hanya ada di iCloud tidak ditawarkan");
+    assert_eq!(gs[0].items.len(), 2);
+    assert!(gs.iter().all(|g| g.selected() == 0 && g.removal == Removal::Offload));
+    gs[0].items[0].selected = true;
+    let len = video.metadata().unwrap().len();
+    let r = clean::clean(&m.env, &gs, &m.p);
+    assert_eq!((r.removed, r.trashed, r.failed.len()), (1, false, 0));
+    // Still there with its size, only without contents here, and neither in the Trash nor in the history.
+    assert!(video.metadata().is_ok_and(|x| x.len() == len && fsutil::is_placeholder(&x)));
+    assert!(!m.home(".Trash/pernikahan.mov").exists());
+    assert!(!history::load(&m.env).iter().flat_map(|b| &b.entries).any(|e| e.path == video));
+    assert!(offload::evict(&m.env, &video).is_err(), "sudah dilepas");
+    assert_eq!(offload::scan(&m.env, &m.p).iter().map(|g| g.items.len()).sum::<usize>(), 2);
+}
+
+#[test]
+fn only_uploaded_files_in_icloud_can_leave() {
+    let m = mac();
+    let drive = m.home("Library/Mobile Documents/com~apple~CloudDocs");
+    std::os::unix::fs::symlink(m.home("Documents/unik.pdf"), drive.join("tautan.pdf")).unwrap();
+    std::os::unix::fs::symlink(m.home("Movies"), drive.join("Film")).unwrap();
+    for p in ["Documents/unik.pdf", "Movies/liburan.mp4", "Library/CloudStorage/GoogleDrive-demo@contoh.id/kerja.key", "Library/Mobile Documents/com~apple~CloudDocs/Video",
+        "Library/Mobile Documents/com~apple~CloudDocs/tautan.pdf", "Library/Mobile Documents/com~apple~CloudDocs/Film/liburan.mp4", "Library/Mobile Documents/com~apple~CloudDocs/../../Keychains/login.keychain-db"] {
+        assert!(offload::evict(&m.env, &m.home(p)).is_err(), "{p}");
+    }
+    assert!(!fsutil::is_placeholder(&m.home("Movies/liburan.mp4").metadata().unwrap()));
+    let kept = drive.join("Arsip/pindaian-2023.zip");
+    let env = rules::change(&m.env, &drive.join("Arsip"), true).unwrap();
+    assert!(offload::evict(&env, &kept).is_err());
+    assert!(!labels(&offload::scan(&env, &m.p)).contains(&"pindaian-2023.zip"));
+}
+
+fn sizes(day: u64, folders: &[(&str, u64)]) -> trend::Sizes {
+    trend::Sizes { when: day * 86_400, full: true, floor: 50_000_000, folders: folders.iter().map(|(p, mb)| (p.to_string(), mb * 1_000_000)).collect() }
+}
+
+#[test]
+fn growth_names_the_folder_responsible_once() {
+    let old = sizes(1, &[("/h", 10_000), ("/h/Library", 5_000), ("/h/Library/Caches", 1_000), ("/h/Movies", 3_000), ("/h/Banyak", 900)]);
+    let new = sizes(8, &[("/h", 19_000), ("/h/Library", 9_000), ("/h/Library/Caches", 4_900), ("/h/Library/Caches/x", 3_900), ("/h/Movies", 2_000),
+        ("/h/Banyak", 3_900), ("/h/Banyak/a", 700), ("/h/Banyak/b", 90), ("/h/Baru", 2_050)]);
+    let g: Vec<_> = trend::growth(&old, &new).into_iter().map(|g| (g.path, g.grew / 1_000_000)).collect();
+    // `Banyak` grew in many small places, so it is named itself; `Movies` shrank.
+    assert_eq!(g, [("/h/Library/Caches/x".to_owned(), 3_850), ("/h/Banyak".to_owned(), 3_000), ("/h/Baru".to_owned(), 2_000)]);
+    assert!(trend::growth(&new, &new).is_empty());
+}
+
+#[test]
+fn measurements_thin_out_but_stay_comparable() {
+    let mut t = trend::Trend::default();
+    assert!(t.compare(7).is_none() && t.space_since(7).is_empty());
+    for day in 100..200 {
+        t.add_sizes(sizes(day, &[]));
+        t.add_space(day * 86_400, day, 1);
+        t.add_space(day * 86_400 + 3_600, day + 1, 1);
+        assert!(t.sizes.len() <= 16, "{}", t.sizes.len());
+        if day >= 145 {
+            let age = |days| { let (a, b) = t.compare(days).unwrap(); (b.when - a.when) / 86_400 };
+            assert_eq!((age(1), age(7)), (1, 7));
+            assert!((30..=37).contains(&age(30)), "{}", age(30));
+        }
+    }
+    assert_eq!((t.space.len(), t.space.last().unwrap().free, t.space_since(7).len()), (100, 200, 8));
+    // Without the permission much was invisible, so the two say nothing about each other.
+    t.add_sizes(trend::Sizes { full: false, ..sizes(200, &[]) });
+    assert!(t.compare(7).is_none());
+    // Written while the clock was wrong.
+    t.add_space(90 * 86_400, 5, 1);
+    assert_eq!(t.space.len(), 1);
+}
+
+#[test]
+fn folders_are_measured_and_remembered() {
+    let m = mac();
+    let s = trend::measure(&m.env, true, &m.p).unwrap();
+    let movies = m.home("Movies");
+    assert_eq!(s.folders[movies.to_str().unwrap()], fsutil::size_of(&movies, &m.p));
+    assert!(s.folders[m.env.home.to_str().unwrap()] > s.folders[movies.to_str().unwrap()]);
+    assert!(s.folders.values().all(|v| *v >= s.floor));
+    let mut t = trend::Trend::load(&m.env);
+    assert_eq!((t.space.len(), t.sizes.len()), (43, 3));
+    t.add_sizes(s);
+    t.save(&m.env).unwrap();
+    assert_eq!(trend::Trend::load(&m.env), t);
+    m.p.cancel();
+    assert!(trend::measure(&m.env, true, &m.p).is_none());
+    fs::write(m.home("Library/Application Support/Sapu/ruang.json"), "{\"space\":[{").unwrap();
+    assert_eq!(trend::Trend::load(&m.env), Default::default());
+}
+
+#[test]
+fn sapu_only_replaces_its_own_bundle() {
+    let m = mac();
+    let exe = |app: &str| m.env.sys(app).join("Contents/MacOS/Sapu");
+    assert!(release::own_app(&exe("/Applications/Lukisan.app")).is_err(), "aplikasi lain");
+    assert!(release::own_app(Path::new("/usr/local/bin/sapu")).is_err());
+    let info = r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>id.sapu.app</string><key>CFBundleShortVersionString</key><string>0.3.0</string><key>CFBundleVersion</key><string>0.3.0</string></dict></plist>"#;
+    for dir in ["/Applications/Sapu.app", "/private/var/folders/x/AppTranslocation/AB/d/Sapu.app"] {
+        fs::create_dir_all(exe(dir)).unwrap();
+        fs::write(m.env.sys(dir).join("Contents/Info.plist"), info).unwrap();
+    }
+    assert_eq!(release::own_app(&exe("/Applications/Sapu.app")).unwrap().version, "0.3.0");
+    assert!(release::own_app(&exe("/private/var/folders/x/AppTranslocation/AB/d/Sapu.app")).is_err());
+}
+
+/// With the real `ditto` and `codesign`: a signed newer version goes in, anything else leaves the app alone.
+#[test]
+#[cfg(target_os = "macos")]
+fn sapu_updates_itself() {
+    use base64::Engine;
+    use ed25519_dalek::Signer;
+    let (m, box_) = (mac(), tempfile::tempdir().unwrap());
+    let make = |app: &Path, version: &str| {
+        fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        fs::copy("/bin/echo", app.join("Contents/MacOS/Sapu")).unwrap();
+        fs::write(app.join("Contents/Info.plist"), format!(r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleExecutable</key><string>Sapu</string><key>CFBundleIdentifier</key><string>id.sapu.app</string><key>CFBundleShortVersionString</key><string>{version}</string><key>CFBundleVersion</key><string>{version}</string></dict></plist>"#)).unwrap();
+        assert!(std::process::Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(app).status().unwrap().success());
+    };
+    let own = m.env.sys("/Applications/Sapu.app");
+    make(&own, "0.3.0");
+    let secret = ed25519_dalek::SigningKey::from_bytes(&[7; 32]);
+    let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+    let key = b64(secret.verifying_key().as_bytes());
+    let release = |version: &str| {
+        let app = box_.path().join(version).join("Sapu.app");
+        make(&app, version);
+        let zip = box_.path().join(format!("{version}.zip"));
+        assert!(std::process::Command::new("/usr/bin/ditto").args(["-c", "-k", "--keepParent"]).arg(&app).arg(&zip).status().unwrap().success());
+        let sig = b64(&secret.sign(&fs::read(&zip).unwrap()).to_bytes());
+        (zip, sig)
+    };
+    let app = apps::read_app(&own).unwrap();
+    let version = || apps::read_app(&own).unwrap().version;
+    let ((new, new_sig), (old, old_sig)) = (release("0.4.0"), release("0.2.0"));
+    assert!(release::replace(&m.env, &app, "0.4.0", &new, &old_sig, &key, &m.p).is_err(), "tanda tangan berkas lain");
+    assert!(release::replace(&m.env, &app, "0.4.0", &new, &new_sig, release::KEY, &m.p).is_err(), "kunci lain");
+    assert!(release::replace(&m.env, &app, "0.2.0", &old, &old_sig, &key, &m.p).is_err(), "versi lama");
+    assert!(release::replace(&m.env, &app, "0.4.0", &old, &old_sig, &key, &m.p).is_err(), "versi lama yang mengaku baru");
+    assert_eq!(version(), "0.3.0");
+    assert_eq!(release::replace(&m.env, &app, "0.4.0", &new, &new_sig, &key, &m.p).as_deref(), Ok(own.as_path()));
+    assert_eq!(version(), "0.4.0");
+    assert!(m.home(".Trash/Sapu (versi lama 0.3.0).app").exists());
 }

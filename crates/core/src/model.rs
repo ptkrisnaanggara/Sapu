@@ -72,6 +72,8 @@ pub enum Removal {
     Permanent,
     /// System-wide caches: deleted for good, after macOS asks for an admin password.
     Admin,
+    /// Files in iCloud: only the copy on this Mac goes.
+    Offload,
     /// Informational; cannot be removed from here.
     ReadOnly,
 }

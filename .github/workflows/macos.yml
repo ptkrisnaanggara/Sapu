@@ -125,6 +125,19 @@ jobs:
       - run: |
           mv dist/Sapu-macos.pkg .
           for f in Sapu-macos.pkg Sapu-macos.zip; do shasum -a 256 $f | tee $f.sha256; done
-      - run: gh release create "$GITHUB_REF_NAME" Sapu-macos.pkg Sapu-macos.pkg.sha256 Sapu-macos.zip Sapu-macos.zip.sha256 --verify-tag --title "Sapu $GITHUB_REF_NAME" --notes-file docs/rilis.md
+      # Installed copies only accept an update signed with this key; its public half is in release.rs.
+      - name: Tanda tangani pembaruan
+        run: |
+          umask 077
+          printf '%s\n' "$KUNCI" > "$RUNNER_TEMP/kunci.pem"
+          openssl pkey -in "$RUNNER_TEMP/kunci.pem" -pubout -out "$RUNNER_TEMP/publik.pem"
+          grep -qF "\"$(openssl pkey -pubin -in "$RUNNER_TEMP/publik.pem" -outform DER | tail -c 32 | base64)\"" crates/core/src/release.rs
+          openssl pkeyutl -sign -inkey "$RUNNER_TEMP/kunci.pem" -rawin -in Sapu-macos.zip -out "$RUNNER_TEMP/tanda"
+          openssl pkeyutl -verify -pubin -inkey "$RUNNER_TEMP/publik.pem" -rawin -in Sapu-macos.zip -sigfile "$RUNNER_TEMP/tanda"
+          base64 -w0 "$RUNNER_TEMP/tanda" > Sapu-macos.zip.sig
+          rm "$RUNNER_TEMP/kunci.pem"
+        env:
+          KUNCI: ${{ secrets.SAPU_UPDATE_KEY }}
+      - run: gh release create "$GITHUB_REF_NAME" Sapu-macos.pkg Sapu-macos.pkg.sha256 Sapu-macos.zip Sapu-macos.zip.sha256 Sapu-macos.zip.sig --verify-tag --title "Sapu $GITHUB_REF_NAME" --notes-file docs/rilis.md
         env:
           GH_TOKEN: ${{ github.token }}

@@ -17,6 +17,7 @@ pub mod lang;
 pub mod lens;
 pub mod model;
 pub mod monitor;
+pub mod offload;
 pub mod performance;
 pub mod privacy;
 pub mod projects;
@@ -25,6 +26,7 @@ pub mod release;
 pub mod rules;
 pub mod safety;
 pub mod settings;
+pub mod trend;
 pub mod vitals;
 
 pub use model::*;

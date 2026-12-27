@@ -49,7 +49,7 @@ pub fn install(env: &Env, u: &Update, p: &Progress) -> Result<String, String> {
 }
 
 /// Runs curl while watching for cancellation; `tick`s show that it is alive.
-fn download(url: &str, to: &Path, p: &Progress) -> Result<(), String> {
+pub(crate) fn download(url: &str, to: &Path, p: &Progress) -> Result<(), String> {
     let mut child = Command::new("/usr/bin/curl")
         .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "60"])
         .args(["--max-filesize", &MAX_ARCHIVE.to_string(), "-o"]).arg(to).arg("--").arg(url)
@@ -87,7 +87,7 @@ pub fn archive_kind(url: &str) -> String {
     ext(Path::new(path.rsplit('/').next().unwrap_or_default()))
 }
 
-fn unpack(archive: &Path, kind: &str, to: &Path, tmp: &Path) -> Result<(), String> {
+pub(crate) fn unpack(archive: &Path, kind: &str, to: &Path, tmp: &Path) -> Result<(), String> {
     let s = |p: &Path| p.to_string_lossy().into_owned();
     match kind {
         "zip" => run("/usr/bin/ditto", &["-x", "-k", &s(archive), &s(to)]).map(|_| ()),

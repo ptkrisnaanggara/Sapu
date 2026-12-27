@@ -12,7 +12,7 @@ pub const LIBRARIES: &str = include_str!("../assets/pustaka.txt");
 /// Heading and text, each in Indonesian and English.
 pub type Part = [(&'static str, &'static str); 2];
 
-pub const SINCE: (&str, &str) = ("Berlaku sejak 26 Desember 2026.", "In effect since 26 December 2026.");
+pub const SINCE: (&str, &str) = ("Berlaku sejak 27 Desember 2026.", "In effect since 27 December 2026.");
 
 pub const TERMS: &[Part] = &[
     [("Persetujuan", "Agreement"),
@@ -25,8 +25,8 @@ pub const TERMS: &[Part] = &[
      ("Pakai Sapu hanya di Mac milik Anda, atau yang Anda berwenang mengelolanya. Tinjau daftar berkas sebelum membuang, dan simpan cadangan data penting.",
       "Use Sapu only on a Mac that is yours or that you are allowed to manage. Review the files before removing them, and keep a backup of important data.")],
     [("Penghapusan", "Removal"),
-     ("Berkas yang dibuang masuk Tempat Sampah dan bisa dikembalikan dari sana. Isi Tempat Sampah dan cache sistem yang Anda pilih dihapus permanen dan tidak bisa dikembalikan.",
-      "Removed files go to the Trash, where you can put them back. The contents of the Trash and the system caches you pick are deleted permanently and cannot be restored.")],
+     ("Berkas yang dibuang masuk Tempat Sampah dan bisa dikembalikan dari sana. Isi Tempat Sampah dan cache sistem yang Anda pilih dihapus permanen dan tidak bisa dikembalikan. Berkas iCloud yang Anda lepas hanya hilang dari Mac ini dan tetap ada di iCloud.",
+      "Removed files go to the Trash, where you can put them back. The contents of the Trash and the system caches you pick are deleted permanently and cannot be restored. iCloud files you take off the Mac only leave this Mac and stay in iCloud.")],
     [("Bukan antivirus", "Not an antivirus"),
      ("Perlindungan mencari pola yang mencurigakan. Hasilnya bisa keliru atau terlewat, dan tidak menggantikan antivirus.",
       "Protection looks for suspicious patterns. It can be wrong or miss things, and it does not replace an antivirus.")],
@@ -49,11 +49,11 @@ pub const PRIVACY: &[Part] = &[
      ("Tidak ada akun, iklan, analitik, atau laporan otomatis. Pemindaian berjalan sepenuhnya di Mac Anda.",
       "There are no accounts, ads, analytics, or automatic reports. Scans run entirely on your Mac.")],
     [("Kapan Sapu memakai internet", "When Sapu goes online"),
-     ("Sekali sehari Sapu bertanya ke GitHub apakah ada versi baru; matikan di Pengaturan. Selebihnya hanya saat Anda memintanya. Pemeriksaan dan pemasangan pembaruan menghubungi server pengembang aplikasinya, dan server Homebrew bila Anda memakainya. Uji kecepatan memakai alat bawaan macOS yang bertukar data dengan server Apple. Server itu bisa melihat alamat IP Anda seperti saat membuka situs web.",
-      "Once a day, Sapu asks GitHub whether there is a new version; turn this off in Settings. Otherwise only when you ask it to. Checking for and installing updates contacts the servers of those apps' developers, and those of Homebrew if you use it. The speed test uses a tool built into macOS that exchanges data with Apple's servers. Those servers can see your IP address, as when you visit a website.")],
+     ("Sekali sehari Sapu bertanya ke GitHub apakah ada versi baru; matikan di Pengaturan. Bila Anda memilih memperbarui Sapu, versi barunya diunduh dari GitHub. Selebihnya hanya saat Anda memintanya. Pemeriksaan dan pemasangan pembaruan menghubungi server pengembang aplikasinya, dan server Homebrew bila Anda memakainya. Uji kecepatan memakai alat bawaan macOS yang bertukar data dengan server Apple. Server itu bisa melihat alamat IP Anda seperti saat membuka situs web.",
+      "Once a day, Sapu asks GitHub whether there is a new version; turn this off in Settings. If you choose to update Sapu, the new version is downloaded from GitHub. Otherwise only when you ask it to. Checking for and installing updates contacts the servers of those apps' developers, and those of Homebrew if you use it. The speed test uses a tool built into macOS that exchanges data with Apple's servers. Those servers can see your IP address, as when you visit a website.")],
     [("Yang disimpan di Mac Anda", "What is kept on your Mac"),
-     ("Pilihan Anda dan daftar pengecualian di ~/Library/Application Support/Sapu, serta catatan berkas yang dibuang di ~/Library/Logs/Sapu/history.log. Anda boleh menghapusnya kapan saja. Tanpa catatan itu, Sapu tidak bisa lagi mengembalikan berkas.",
-      "Your choices and your list of exceptions in ~/Library/Application Support/Sapu, and a record of removed files in ~/Library/Logs/Sapu/history.log. You can delete them at any time. Without that record, Sapu can no longer put files back.")],
+     ("Pilihan Anda, daftar pengecualian, serta riwayat ruang disk dan ukuran folder di ~/Library/Application Support/Sapu, dan catatan berkas yang dibuang di ~/Library/Logs/Sapu/history.log. Anda boleh menghapusnya kapan saja. Tanpa catatan itu, Sapu tidak bisa lagi mengembalikan berkas.",
+      "Your choices, your list of exceptions, and the history of disk space and folder sizes in ~/Library/Application Support/Sapu, and a record of removed files in ~/Library/Logs/Sapu/history.log. You can delete them at any time. Without that record, Sapu can no longer put files back.")],
     [("Izin Full Disk Access", "Full Disk Access"),
      ("Tidak wajib. Izin ini dipakai untuk memeriksa folder yang dilindungi macOS, dan bisa dicabut lewat System Settings.",
       "Optional. It lets Sapu check folders that macOS protects, and you can withdraw it in System Settings.")],

@@ -15,6 +15,17 @@ pub fn is_placeholder(m: &Metadata) -> bool {
     m.len() > 0 && m.blocks() == 0
 }
 
+/// A folder whose listing is not on this disk either. Looking inside would make macOS fetch it.
+#[cfg(target_os = "macos")]
+pub fn is_remote_dir(m: &Metadata) -> bool {
+    const SF_DATALESS: u32 = 0x4000_0000;
+    m.is_dir() && std::os::macos::fs::MetadataExt::st_flags(m) & SF_DATALESS != 0
+}
+#[cfg(not(target_os = "macos"))]
+pub fn is_remote_dir(_: &Metadata) -> bool {
+    false
+}
+
 pub fn age(m: &Metadata) -> Duration {
     m.modified().ok().and_then(|t| SystemTime::now().duration_since(t).ok()).unwrap_or_default()
 }
@@ -65,7 +76,7 @@ pub fn size_of(path: &Path, p: &Progress) -> u64 {
             let Ok(m) = e.metadata() else { continue };
             p.tick();
             if m.is_dir() {
-                if m.dev() == dev {
+                if m.dev() == dev && !is_remote_dir(&m) {
                     stack.push(e.path());
                 }
             } else if m.nlink() == 1 || seen.insert(m.ino()) {
@@ -95,7 +106,7 @@ pub fn user_files(dir: &Path, p: &Progress, f: &mut dyn FnMut(PathBuf, Metadata)
             }
             let Ok(m) = fs::symlink_metadata(&path) else { continue };
             if m.is_dir() {
-                if m.dev() == root.dev() {
+                if m.dev() == root.dev() && !is_remote_dir(&m) {
                     stack.push(path);
                 }
             } else if m.is_file() && !is_placeholder(&m) {

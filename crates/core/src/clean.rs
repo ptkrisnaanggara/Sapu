@@ -1,6 +1,6 @@
 use crate::lang::t;
 use crate::tf;
-use crate::{Env, Group, Progress, Removal, fsutil, history, safety, settings};
+use crate::{Env, Group, Progress, Removal, fsutil, history, offload, safety, settings};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -68,14 +68,19 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
             }
             let done = match g.removal {
                 Removal::Permanent => delete_from_trash(env, &item.path).map(|_| None),
-                _ => trash(env, &item.path).map(Some),
+                Removal::Offload => offload::evict(env, &item.path).map(|_| None),
+                Removal::Trash => trash(env, &item.path).map(Some),
+                Removal::Admin | Removal::ReadOnly => Err(t("tidak dapat dihapus", "could not be removed").into()),
             };
             match done {
                 Ok(to) => {
                     report.removed += 1;
                     report.bytes += item.size;
                     report.trashed |= to.is_some();
-                    history::note(env, now, g.removal, &item.path, item.size, to.as_deref());
+                    // Nothing is gone when a file leaves for iCloud, so there is nothing to record.
+                    if g.removal != Removal::Offload {
+                        history::note(env, now, g.removal, &item.path, item.size, to.as_deref());
+                    }
                 }
                 Err(e) => report.failed.push((item.path.clone(), e)),
             }
@@ -177,11 +182,10 @@ fn owned_by_another(env: &Env, path: &Path) -> bool {
     fs::metadata(&env.home).is_ok_and(|h| path.symlink_metadata().is_ok_and(|m| m.uid() != h.uid()))
 }
 
-/// Returns where macOS put it, since clashing names are changed. The Finder's own way would ask for automation
-/// access and is much slower.
+/// The path in the form macOS functions take.
 #[cfg(target_os = "macos")]
-fn trash_item(path: &Path) -> Result<PathBuf, String> {
-    use objc2_foundation::{NSFileManager, NSString, NSURL};
+pub(crate) fn address(path: &Path) -> Result<objc2::rc::Retained<objc2_foundation::NSURL>, String> {
+    use objc2_foundation::{NSString, NSURL};
     use std::os::unix::fs::MetadataExt;
     let refused = || t("jalur tidak valid", "invalid path").to_owned();
     let text = path.to_str().ok_or_else(refused)?;
@@ -193,6 +197,15 @@ fn trash_item(path: &Path) -> Result<PathBuf, String> {
     if file(path).is_none() || url.path().and_then(|p| file(Path::new(&p.to_string()))) != file(path) {
         return Err(refused());
     }
+    Ok(url)
+}
+
+/// Returns where macOS put it, since clashing names are changed. The Finder's own way would ask for automation
+/// access and is much slower.
+#[cfg(target_os = "macos")]
+fn trash_item(path: &Path) -> Result<PathBuf, String> {
+    use objc2_foundation::NSFileManager;
+    let url = address(path)?;
     let mut to = None;
     NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, Some(&mut to)).map_err(|e| e.localizedDescription().to_string())?;
     Ok(to.and_then(|u| u.path()).map(|p| p.to_string().into()).unwrap_or_default())
