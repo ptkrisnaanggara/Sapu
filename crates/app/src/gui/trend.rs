@@ -132,10 +132,7 @@ impl Sapu {
         self.cue(Cue::Tick);
         match &self.lens {
             Some(root) if path.starts_with(&root.path) => self.lens_path = lens::locate(root, &path),
-            _ => {
-                self.lens_goal = Some(path);
-                self.scan_disk(self.env.home.clone());
-            }
+            _ => self.scan_disk(self.env.home.clone(), Some(path)),
         }
     }
 
@@ -169,19 +166,13 @@ impl Sapu {
     }
 
     /// Takes files that just left for iCloud off the lists.
-    pub(super) fn offloaded(&mut self) {
-        for g in &mut self.offload {
-            g.items.retain(|i| {
-                let gone = i.selected && !self.failures.iter().any(|f| f.0 == i.path);
-                if gone {
-                    for a in self.cloud.iter_mut().flatten() {
-                        lens::detach(&mut a.tree, &i.path);
-                    }
-                }
-                !gone
-            });
+    pub(super) fn offloaded(&mut self, left: &[PathBuf]) {
+        for a in self.cloud.iter_mut().flatten() {
+            for path in left {
+                lens::detach(&mut a.tree, path);
+            }
         }
-        self.offload.retain(|g| !g.items.is_empty());
+        sapu_core::offload::forget(&mut self.offload, left);
         // The map still counts what was on this Mac.
         self.lens = None;
         self.lens_path.clear();

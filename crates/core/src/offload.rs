@@ -70,6 +70,13 @@ pub fn evict(env: &Env, path: &Path) -> Result<(), String> {
     f.set_len(0).and_then(|_| f.set_len(m.len())).map_err(|e| e.to_string())
 }
 
+/// Takes files that left off the lists. The rest stays, also what was chosen but not reached before a cancel.
+pub fn forget(groups: &mut Vec<Group>, left: &[PathBuf]) {
+    let left: std::collections::HashSet<&PathBuf> = left.iter().collect();
+    groups.iter_mut().for_each(|g| g.items.retain(|i| !left.contains(&i.path)));
+    groups.retain(|g| !g.items.is_empty());
+}
+
 /// Only plain files inside the iCloud folders, and nothing the user asked to leave alone.
 fn check(env: &Env, path: &Path) -> Result<PathBuf, String> {
     let (Some(dir), Some(file)) = (path.parent(), path.file_name()) else { return Err(t("jalur tidak valid", "invalid path").into()) };

@@ -12,6 +12,8 @@ pub struct Report {
     /// True if items went to the Trash, i.e. space is not free until it is emptied.
     pub trashed: bool,
     pub failed: Vec<(PathBuf, String)>,
+    /// Files whose copy on this Mac is gone, while the file itself stays in iCloud.
+    pub offloaded: Vec<PathBuf>,
 }
 
 /// Removes the selected items. Failures are collected; one bad item never stops the rest.
@@ -78,7 +80,9 @@ pub fn clean(env: &Env, groups: &[Group], p: &Progress) -> Report {
                     report.bytes += item.size;
                     report.trashed |= to.is_some();
                     // Nothing is gone when a file leaves for iCloud, so there is nothing to record.
-                    if g.removal != Removal::Offload {
+                    if g.removal == Removal::Offload {
+                        report.offloaded.push(item.path.clone());
+                    } else {
                         history::note(env, now, g.removal, &item.path, item.size, to.as_deref());
                     }
                 }

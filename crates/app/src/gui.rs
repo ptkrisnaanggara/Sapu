@@ -392,7 +392,7 @@ impl Sapu {
                     }
                     self.failures = r.failed;
                     if target == Target::Cloud {
-                        self.offloaded();
+                        self.offloaded(&r.offloaded);
                         continue;
                     }
                     // Drop what is gone; everything else stays reviewable.
@@ -536,7 +536,7 @@ impl Sapu {
             Act::Cancel => self.job.iter().for_each(|p| p.cancel()),
             Act::Apps => self.load_apps(),
             Act::LeavePlan => self.plan = None,
-            Act::Disk => self.scan_disk(self.env.root.clone()),
+            Act::Disk => self.scan_disk(self.env.root.clone(), None),
             Act::History => (self.view, self.settings_tab, self.notice) = (View::Settings, settings::Tab::History, None),
             Act::ClearPicks => self.lens_picked.clear(),
             Act::Updates => self.start(|env, p, tx| {
@@ -550,7 +550,7 @@ impl Sapu {
                     }
                 }
             }),
-            Act::Home => self.scan_disk(self.env.home.clone()),
+            Act::Home => self.scan_disk(self.env.home.clone(), None),
             Act::Cloud => self.start(|env, p, tx| {
                 let v = cloud::scan(env, p);
                 if !p.cancelled() {
@@ -568,7 +568,9 @@ impl Sapu {
         }
     }
 
-    fn scan_disk(&mut self, root: PathBuf) {
+    /// `goal` is the folder to open afterwards. One left over from a cancelled scan must not count.
+    fn scan_disk(&mut self, root: PathBuf, goal: Option<PathBuf>) {
+        self.lens_goal = goal;
         self.start(move |_, p, tx| {
             let n = lens::scan(&root, p);
             if !p.cancelled() {

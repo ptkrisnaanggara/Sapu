@@ -766,6 +766,25 @@ fn files_leave_the_mac_but_stay_in_icloud() {
 }
 
 #[test]
+fn a_cancelled_offload_keeps_the_rest_on_the_list() {
+    let m = mac();
+    let mut gs = offload::scan(&m.env, &m.p);
+    // Everything is chosen, but only the first file was reached.
+    let mut reached = gs[..1].to_vec();
+    reached[0].items.truncate(1);
+    select_all(&mut gs);
+    select_all(&mut reached);
+    let r = clean::clean(&m.env, &reached, &m.p);
+    offload::forget(&mut gs, &r.offloaded);
+    assert_eq!(labels(&gs), ["pindaian-2023.zip", "presentasi.mov"]);
+
+    m.p.cancel();
+    let r = clean::clean(&m.env, &gs, &m.p);
+    offload::forget(&mut gs, &r.offloaded);
+    assert_eq!((r.removed, labels(&gs)), (0, vec!["pindaian-2023.zip", "presentasi.mov"]));
+}
+
+#[test]
 fn only_uploaded_files_in_icloud_can_leave() {
     let m = mac();
     let drive = m.home("Library/Mobile Documents/com~apple~CloudDocs");
