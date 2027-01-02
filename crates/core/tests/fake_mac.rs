@@ -710,6 +710,27 @@ fn only_idle_projects_lose_their_build_output() {
 }
 
 #[test]
+fn a_project_too_big_to_check_is_not_called_old() {
+    let m = mac();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 86_400);
+    let write = |rel: &str| {
+        let p = m.home("Proyek/raksasa").join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(&p, "x").unwrap();
+        fs::File::options().write(true).open(&p).unwrap().set_modified(old).unwrap();
+    };
+    write("Cargo.toml");
+    write("target/debug/raksasa");
+    (0..5001).for_each(|i| write(&format!("src/{i}.rs")));
+    let offered = || projects::scan(&m.env, &m.p).iter().flat_map(|g| &g.items).any(|i| i.path == m.home("Proyek/raksasa/target"));
+    assert!(offered(), "semua isinya sudah dilihat dan semuanya lama");
+    // Work from today, in a folder that comes after the limit.
+    fs::create_dir(m.home("Proyek/raksasa/src/kini")).unwrap();
+    fs::write(m.home("Proyek/raksasa/src/kini/baru.rs"), "x").unwrap();
+    assert!(!offered());
+}
+
+#[test]
 fn other_chromium_browsers_are_found() {
     let gs = privacy::scan(&mac().env, &Progress::default());
     let titles: Vec<_> = gs.iter().map(|g| (g.title.as_str(), g.requires_closed)).collect();

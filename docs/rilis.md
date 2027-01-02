@@ -4,11 +4,10 @@
 
 Ini versi awal. Tinjau daftar berkas sebelum membuang, dan pastikan Anda punya cadangan. Temukan masalah? [Laporkan di sini](https://github.com/ptkrisnaanggara/Sapu/issues).
 
-**Yang diperbaiki di 0.3.1**
-- **Lepas berkas iCloud:** bila dibatalkan di tengah jalan, berkas yang belum sempat dilepas tidak lagi hilang dari daftar. Tidak ada berkas yang terhapus karena masalah ini.
-- **Peta Disk:** pemindaian yang dibatalkan setelah mengklik Lihat isinya tidak lagi membuat pemindaian berikutnya terbuka di folder yang salah.
+**Yang diperbaiki di 0.3.2**
+- **Proyek lama:** proyek yang terlalu besar untuk diperiksa sampai selesai tidak lagi ditawarkan. Sebelumnya, proyek besar yang masih aktif bisa dikira lama, lalu `node_modules` atau `target`-nya ikut muncul di daftar. Item di daftar ini tidak pernah tercentang otomatis.
 
-Dari 0.3.0, versi ini bisa dipasang lewat Pengaturan di Sapu. Dari versi yang lebih lama, pakai pemasang ini.
+Dari 0.3.0 atau 0.3.1, versi ini bisa dipasang lewat Pengaturan di Sapu. Dari versi yang lebih lama, pakai pemasang ini.
 
 **Perlu diketahui**
 - Setelah memperbarui, izin Full Disk Access perlu diberikan lagi: hapus Sapu dari daftarnya, lalu tambahkan kembali.
@@ -21,11 +20,10 @@ Dari 0.3.0, versi ini bisa dipasang lewat Pengaturan di Sapu. Dari versi yang le
 
 This is an early version. Review the files before removing anything, and keep a backup.
 
-**Fixed in 0.3.1**
-- **Take iCloud files off your Mac:** after cancelling halfway, files that were not reached yet no longer vanish from the list. No files were deleted because of this.
-- **Disk Map:** cancelling a scan started with Look inside no longer makes the next scan open in the wrong folder.
+**Fixed in 0.3.2**
+- **Old projects:** a project too big to check completely is no longer offered. Before, a big project still in use could be taken for an old one, and its `node_modules` or `target` was listed. Items in this list are never ticked for you.
 
-From 0.3.0, this version can be installed in Sapu's Settings. From older versions, use this installer.
+From 0.3.0 or 0.3.1, this version can be installed in Sapu's Settings. From older versions, use this installer.
 
 **Good to know**
 - After an update, Full Disk Access has to be given again: take Sapu off the list, then add it back.

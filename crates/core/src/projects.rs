@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 const IDLE_DAYS: u64 = 30;
 const DEPTH: u32 = 8;
-/// Enough files to judge when a project was last worked on.
+/// Files and folders to look at per project. One with more is taken to be in use.
 const LOOK_AT: usize = 5000;
 
 /// Folder, the file beside it that proves what made it, and the tool.
@@ -45,8 +45,11 @@ fn idle(project: &Path) -> u64 {
                 stack.push(c);
             }
         }
-        if newest < IDLE_DAYS || seen > LOOK_AT {
+        if newest < IDLE_DAYS {
             break;
+        }
+        if seen > LOOK_AT && !stack.is_empty() {
+            return 0; // recent work may be in what was not looked at
         }
     }
     if newest == u64::MAX { 0 } else { newest }
